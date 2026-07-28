@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { showToast } from '@/components/ui/toast';
@@ -61,6 +61,17 @@ export default function StoryCameraScreen() {
   const [caption, setCaption] = useState('');
   const [isEditingCaption, setIsEditingCaption] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
+
+  // This screen is a fullScreenModal, and safe-area-context measures
+  // the nested SafeAreaProvider's own frame (see _layout.tsx) — inside
+  // a modal that frame reads as a ZERO top inset, which left the
+  // close/flash buttons jammed under the Dynamic Island where touches
+  // get swallowed (reported live 2026-07-28). Fall back to the window
+  // metrics captured at app start; the app is portrait-locked
+  // (app.json), so those are stable.
+  const insets = useSafeAreaInsets();
+  const topInset = insets.top > 0 ? insets.top : (initialWindowMetrics?.insets.top ?? 0);
+  const bottomInset = insets.bottom > 0 ? insets.bottom : (initialWindowMetrics?.insets.bottom ?? 0);
 
   const needsPermission = !permission?.granted || !micPermission?.granted;
 
@@ -203,7 +214,7 @@ export default function StoryCameraScreen() {
           </KeyboardAvoidingView>
         ) : null}
 
-        <SafeAreaView style={styles.topBar} pointerEvents="box-none">
+        <View style={[styles.topBar, { paddingTop: topInset + Spacing.two }]} pointerEvents="box-none">
           <Pressable onPress={handleDiscard} hitSlop={12} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="#ffffff" />
           </Pressable>
@@ -212,9 +223,9 @@ export default function StoryCameraScreen() {
               <Ionicons name="text" size={22} color="#ffffff" />
             </Pressable>
           ) : null}
-        </SafeAreaView>
+        </View>
 
-        <SafeAreaView style={styles.previewBottomBar}>
+        <View style={[styles.previewBottomBar, { paddingBottom: bottomInset + Spacing.four }]}>
           <Pressable onPress={handlePost} disabled={isPosting} style={styles.postButton}>
             {isPosting ? (
               <View style={styles.postButtonLoadingRow}>
@@ -229,7 +240,7 @@ export default function StoryCameraScreen() {
               </ThemedText>
             )}
           </Pressable>
-        </SafeAreaView>
+        </View>
       </View>
     );
   }
@@ -266,16 +277,16 @@ export default function StoryCameraScreen() {
       <StatusBar style="light" />
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} flash={flashOn ? 'on' : 'off'} mode={mode} />
 
-      <SafeAreaView style={styles.topBar} pointerEvents="box-none">
+      <View style={[styles.topBar, { paddingTop: topInset + Spacing.two }]} pointerEvents="box-none">
         <Pressable onPress={close} hitSlop={12} style={styles.iconButton}>
           <Ionicons name="close" size={24} color="#ffffff" />
         </Pressable>
         <Pressable onPress={() => setFlashOn((v) => !v)} hitSlop={12} style={styles.iconButton}>
           <Ionicons name={flashOn ? 'flash' : 'flash-off'} size={22} color="#ffffff" />
         </Pressable>
-      </SafeAreaView>
+      </View>
 
-      <SafeAreaView style={styles.captureBottomBar} pointerEvents="box-none">
+      <View style={[styles.captureBottomBar, { paddingBottom: bottomInset + Spacing.four }]} pointerEvents="box-none">
         <Pressable onPress={pickFromGallery} hitSlop={12} style={styles.sideButtonSpacer}>
           <Ionicons name="images-outline" size={26} color="#ffffff" />
         </Pressable>
@@ -291,7 +302,7 @@ export default function StoryCameraScreen() {
           style={styles.sideButtonSpacer}>
           <Ionicons name="camera-reverse-outline" size={26} color="#ffffff" />
         </Pressable>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -376,7 +387,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.two,
   },
   iconButton: {
     width: 40,
@@ -395,7 +405,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.five,
-    paddingBottom: Spacing.four,
   },
   sideButtonSpacer: {
     width: 44,
@@ -433,7 +442,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     alignItems: 'center',
-    paddingBottom: Spacing.four,
   },
   postButton: {
     backgroundColor: '#ffffff',

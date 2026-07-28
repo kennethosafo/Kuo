@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { ConnectionState, Track, type Participant } from 'livekit-client';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
@@ -127,8 +127,17 @@ function VoiceRoomContent({
 
   const isConnected = connectionState === ConnectionState.Connected;
 
+  // Same fullScreenModal zero-inset issue as story-camera (see that
+  // screen's comment, reported live 2026-07-28): inside this modal the
+  // nested SafeAreaProvider's frame reads as a zero top inset, leaving
+  // the header controls under the Dynamic Island. Portrait-locked app,
+  // so the startup window metrics are a stable fallback.
+  const insets = useSafeAreaInsets();
+  const topInset = insets.top > 0 ? insets.top : (initialWindowMetrics?.insets.top ?? 0);
+  const bottomInset = insets.bottom > 0 ? insets.bottom : (initialWindowMetrics?.insets.bottom ?? 0);
+
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: topInset, paddingBottom: bottomInset }]}>
       <View style={styles.header}>
         <Pressable
           onPress={onMinimize}
@@ -195,7 +204,7 @@ function VoiceRoomContent({
           <Ionicons name="call" size={24} color="#ffffff" style={{ transform: [{ rotate: '135deg' }] }} />
         </Pressable>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
