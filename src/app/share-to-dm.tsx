@@ -10,39 +10,65 @@ import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useConversations } from '@/hooks/use-conversations';
 import { useTheme } from '@/hooks/use-theme';
-import { sendSharedPostRequest } from '@/lib/messages';
+import { sendSharedEventRequest, sendSharedPostRequest } from '@/lib/messages';
 import { safeBack } from '@/lib/navigation';
 import { recordShareRequest } from '@/lib/shares';
 import { supabase } from '@/lib/supabase';
-import type { ConversationPreview, FeedPost } from '@/types/database';
+import type { ConversationPreview, Event, FeedPost } from '@/types/database';
 
 export default function ShareToDmScreen() {
   const theme = useTheme();
   const { session } = useAuth();
-  const { postId } = useLocalSearchParams<{ postId: string }>();
+  // Exactly one of these is passed — post-card.tsx sends postId, the
+  // event detail screen sends eventId.
+  const { postId, eventId } = useLocalSearchParams<{ postId?: string; eventId?: string }>();
   const { conversations, isLoading } = useConversations();
 
   const [post, setPost] = useState<FeedPost | null>(null);
+  const [event, setEvent] = useState<Event | null>(null);
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    supabase
-      .from('feed_posts')
-      .select('*')
-      .eq('id', postId)
-      .single()
-      .then(({ data }) => {
-        if (isMounted) setPost(data);
-      });
+    if (eventId) {
+      supabase
+        .from('events_feed')
+        .select('*')
+        .eq('id', eventId)
+        .single()
+        .then(({ data }) => {
+          if (isMounted) setEvent(data);
+        });
+    } else {
+      supabase
+        .from('feed_posts')
+        .select('*')
+        .eq('id', postId!)
+        .single()
+        .then(({ data }) => {
+          if (isMounted) setPost(data);
+        });
+    }
     return () => {
       isMounted = false;
     };
-  }, [postId]);
+  }, [postId, eventId]);
 
   async function handleSend(conversation: ConversationPreview) {
-    if (!post || sendingTo) return;
+    if (sendingTo) return;
+    if (eventId) {
+      if (!event) return;
+      setSendingTo(conversation.conversation_id);
+      const { error } = await sendSharedEventRequest(conversation.conversation_id, event.id);
+      setSendingTo(null);
+      if (!error) {
+        setSentTo(conversation.conversation_id);
+        setTimeout(() => safeBack('/(tabs)/messages'), 500);
+      }
+      return;
+    }
+    if (!post) return;
     setSendingTo(conversation.conversation_id);
 
     const { error } = await sendSharedPostRequest(conversation.conversation_id, post.id);
@@ -65,7 +91,7 @@ export default function ShareToDmScreen() {
         <View style={{ width: 26 }} />
       </View>
 
-      {isLoading || !post ? (
+      {isLoading || (eventId ? !event : !post) ? (
         <ActivityIndicator color={theme.accent} style={styles.loading} />
       ) : (
         <FlatList

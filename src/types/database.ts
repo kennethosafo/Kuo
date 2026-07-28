@@ -1168,6 +1168,7 @@ export type Database = {
           media_type: 'image' | 'video' | null
           search_vector: unknown
           sender_id: string
+          shared_event_id: string | null
           shared_post_id: string | null
           view_once: boolean
           viewed_at: string | null
@@ -1183,6 +1184,7 @@ export type Database = {
           media_type?: string | null
           search_vector?: unknown
           sender_id?: string
+          shared_event_id?: string | null
           shared_post_id?: string | null
           view_once?: boolean
           viewed_at?: string | null
@@ -1198,6 +1200,7 @@ export type Database = {
           media_type?: string | null
           search_vector?: unknown
           sender_id?: string
+          shared_event_id?: string | null
           shared_post_id?: string | null
           view_once?: boolean
           viewed_at?: string | null
@@ -1236,6 +1239,20 @@ export type Database = {
             columns: ["sender_id"]
             isOneToOne: false
             referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_shared_event_id_fkey"
+            columns: ["shared_event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_shared_event_id_fkey"
+            columns: ["shared_event_id"]
+            isOneToOne: false
+            referencedRelation: "events_feed"
             referencedColumns: ["id"]
           },
           {

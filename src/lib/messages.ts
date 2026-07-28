@@ -33,6 +33,19 @@ export function sendSharedPostRequest(conversationId: string, postId: string) {
   return supabase.from('messages').insert({ conversation_id: conversationId, content: 'Shared a Kasa', shared_post_id: postId });
 }
 
+// Same fallback-content posture as sendSharedPostRequest above: the
+// bubble renders a live preview fetched by shared_event_id through the
+// viewer's own events_feed (see MessageBubble in
+// message/[conversationId].tsx), but a real content value must already
+// be sitting on the row — if the event is later deleted,
+// shared_event_id gets set to null (see 0094) and without content that
+// update would itself fail messages_content_or_media_check, so the
+// event could never be deleted at all. The fallback is also what the
+// inbox preview shows.
+export function sendSharedEventRequest(conversationId: string, eventId: string) {
+  return supabase.from('messages').insert({ conversation_id: conversationId, content: 'Shared an event', shared_event_id: eventId });
+}
+
 export function markDmMessageViewedRequest(messageId: string) {
   return supabase.rpc('mark_dm_message_viewed', { target_message_id: messageId });
 }

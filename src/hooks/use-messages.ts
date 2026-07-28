@@ -209,6 +209,7 @@ export function useMessages(conversationId: string) {
       audio_url: null,
       audio_duration_seconds: null,
       shared_post_id: null,
+      shared_event_id: null,
       view_once: false,
       viewed_at: null,
       search_vector: null,

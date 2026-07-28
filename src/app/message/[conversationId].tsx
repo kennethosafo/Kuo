@@ -20,10 +20,11 @@ import { isRecentlyActive, useConversationPartnerStatus } from '@/hooks/use-conv
 import { useMessages, type LocalMessage } from '@/hooks/use-messages';
 import { useTheme } from '@/hooks/use-theme';
 import { hexToRgba } from '@/lib/color-utils';
-import { formatClockTime, formatRelativeTime } from '@/lib/format-time';
+import { primaryCardImageUrl } from '@/lib/event-media';
+import { formatClockTime, formatEventDateTime, formatRelativeTime } from '@/lib/format-time';
 import { safeBack } from '@/lib/navigation';
 import { supabase } from '@/lib/supabase';
-import type { FeedPost, Message } from '@/types/database';
+import type { Event, FeedPost, Message } from '@/types/database';
 
 // A message groups with the one before it (tighter spacing, no
 // repeated chrome) when it's the same sender within a few minutes —
@@ -276,6 +277,15 @@ function MessageBubble({
             isRead={isRead}
           />
         </View>
+      ) : message.shared_event_id ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          <SharedEventPreview
+            eventId={message.shared_event_id}
+            timestamp={message.created_at}
+            isMine={isMine}
+            isRead={isRead}
+          />
+        </View>
       ) : message.media_path ? (
         <Pressable
           onPress={onOpenMedia}
@@ -441,6 +451,113 @@ function SharedPostPreview({
   );
 }
 
+type SharedEventData = Pick<
+  Event,
+  'id' | 'title' | 'location' | 'start_time' | 'primary_media_url' | 'primary_media_type' | 'primary_media_thumbnail_url'
+>;
+
+// Same per-bubble fetch posture as SharedPostPreview: the preview is
+// read through the viewer's own events_feed, which is school-scoped
+// (0030) — a recipient at a different school gets zero rows and sees
+// the same "no longer available" fallback as a deleted event, matching
+// how event visibility works everywhere else.
+function SharedEventPreview({
+  eventId,
+  timestamp,
+  isMine,
+  isRead,
+}: {
+  eventId: string;
+  timestamp: string;
+  isMine: boolean;
+  isRead: boolean;
+}) {
+  const theme = useTheme();
+  const router = useRouter();
+  const [event, setEvent] = useState<SharedEventData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    supabase
+      .from('events_feed')
+      .select('id, title, location, start_time, primary_media_url, primary_media_type, primary_media_thumbnail_url')
+      .eq('id', eventId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!isMounted) return;
+        setEvent(data);
+        setIsLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [eventId]);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.sharedPostBubble, styles.sharedPostLoading, { backgroundColor: theme.surface }]}>
+        <ActivityIndicator size="small" color={theme.textSecondary} />
+      </View>
+    );
+  }
+
+  if (!event) {
+    return (
+      <View style={[styles.sharedPostBubble, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          This event is no longer available
+        </ThemedText>
+      </View>
+    );
+  }
+
+  const imageUrl = primaryCardImageUrl(event);
+
+  return (
+    <Pressable
+      onPress={() => router.push(`/events/${event.id}`)}
+      style={[styles.sharedPostBubble, CardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {imageUrl ? (
+        <Image source={{ uri: imageUrl }} style={styles.sharedPostImage} contentFit="cover" />
+      ) : (
+        <View style={[styles.sharedPostImage, styles.sharedEventImagePlaceholder, { backgroundColor: theme.surfaceSelected }]}>
+          <Ionicons name="ticket-outline" size={28} color={theme.textSecondary} />
+        </View>
+      )}
+
+      <ThemedText type="smallBold" numberOfLines={2} style={{ color: theme.text }}>
+        {event.title}
+      </ThemedText>
+
+      <View style={styles.sharedEventMetaRow}>
+        <Ionicons name="calendar-outline" size={12} color={theme.textSecondary} />
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {formatEventDateTime(event.start_time)}
+        </ThemedText>
+      </View>
+
+      {event.location ? (
+        <View style={styles.sharedEventMetaRow}>
+          <Ionicons name="location-outline" size={12} color={theme.textSecondary} />
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {event.location}
+          </ThemedText>
+        </View>
+      ) : null}
+
+      <View style={styles.timestampRow}>
+        <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+          {formatClockTime(timestamp)}
+        </ThemedText>
+        {isMine ? (
+          <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -546,5 +663,14 @@ const styles = StyleSheet.create({
     height: 140,
     borderRadius: Radius.small,
     marginTop: 2,
+  },
+  sharedEventImagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sharedEventMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
 });

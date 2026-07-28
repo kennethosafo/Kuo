@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { EventMediaCarousel } from '@/components/event-media-carousel';
 import { ThemedText } from '@/components/themed-text';
+import { showActionSheet } from '@/components/ui/action-sheet';
 import { Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
@@ -20,6 +21,7 @@ import type { Event } from '@/types/database';
 
 export default function EventDetailScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { session } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
 
@@ -69,6 +71,26 @@ export default function EventDetailScreen() {
     await Share.share({ message: formatEventShareText(event) });
   }
 
+  // Same two-option share sheet as post-card.tsx: a Kuo DM (renders as
+  // a tappable preview card, see share-to-dm.tsx) or the native OS
+  // share sheet (formatted text, unchanged).
+  function handleSharePress() {
+    if (!event) return;
+    showActionSheet({
+      title: 'Share event',
+      options: [
+        {
+          label: 'Send to a Kuo DM',
+          onPress: () => router.push({ pathname: '/share-to-dm', params: { eventId: event.id } }),
+        },
+        {
+          label: 'Share via…',
+          onPress: handleShare,
+        },
+      ],
+    });
+  }
+
   function handleMenuPress() {
     if (!event) return;
     showEventMenu(event, {
@@ -87,7 +109,7 @@ export default function EventDetailScreen() {
           <Ionicons name="chevron-back" size={26} color={theme.text} />
         </Pressable>
         <View style={styles.topBarIcons}>
-          <Pressable onPress={handleShare} hitSlop={8}>
+          <Pressable onPress={handleSharePress} hitSlop={8}>
             <Ionicons name="share-outline" size={22} color={theme.text} />
           </Pressable>
           <Pressable onPress={handleMenuPress} hitSlop={8}>
