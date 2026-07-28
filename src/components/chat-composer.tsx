@@ -26,12 +26,23 @@ interface PendingMedia {
   type: ChatMediaType;
 }
 
+interface ReplyPreview {
+  authorName: string;
+  snippet: string;
+}
+
 interface ChatComposerProps {
   folderId: string;
   placeholder: string;
   onSendText: (text: string) => Promise<boolean>;
   onSendMedia: (mediaPath: string, mediaType: ChatMediaType) => Promise<boolean>;
   onSendVoice: (audioUrl: string, durationSeconds: number) => Promise<boolean>;
+  // Optional quote-reply context (DMs only — Kuo chat never passes
+  // this, and its behavior is unchanged). The parent_message_id
+  // itself stays with the caller's send closures; this is purely the
+  // "Replying to …" banner plus its cancel button.
+  replyTo?: ReplyPreview | null;
+  onCancelReply?: () => void;
 }
 
 // A floating pill bar (shadow, no hairline border) rather than a flat
@@ -74,13 +85,36 @@ function SendButton({ onPress, disabled, loading }: { onPress: () => void; disab
 // send. Text and media are mutually exclusive per message, same as
 // Snapchat/WhatsApp/Instagram's camera-first chat composer, rather
 // than trying to attach a caption onto the same bubble.
-export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice }: ChatComposerProps) {
+export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice, replyTo, onCancelReply }: ChatComposerProps) {
   const theme = useTheme();
   const { profile } = useAuth();
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [pendingMedia, setPendingMedia] = useState<PendingMedia | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Quoted-reply context banner — same accent-bar snippet treatment
+  // the bubble's own quote block uses, so the two read as one feature.
+  const replyBanner = replyTo ? (
+    <View style={[styles.replyBanner, { backgroundColor: theme.surface }, CardShadow]}>
+      <View style={[styles.replyBannerAccent, { backgroundColor: theme.accent }]} />
+      <View style={styles.replyBannerText}>
+        <ThemedText type="smallBold" numberOfLines={1}>
+          Replying to {replyTo.authorName}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {replyTo.snippet}
+        </ThemedText>
+      </View>
+      <Pressable
+        onPress={onCancelReply}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Cancel reply">
+        <Ionicons name="close-circle" size={22} color={theme.textSecondary} />
+      </Pressable>
+    </View>
+  ) : null;
 
   async function handleVoiceRecorded(uri: string, durationSeconds: number) {
     if (!profile) return;
@@ -161,6 +195,7 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
   if (pendingMedia) {
     return (
       <View style={styles.wrap}>
+        {replyBanner}
         <View style={[styles.composer, { backgroundColor: theme.surface }, CardShadow]}>
           <View style={[styles.previewRow, { backgroundColor: theme.surfaceSelected }]}>
             {pendingMedia.type === 'image' ? (
@@ -190,6 +225,7 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
 
   return (
     <View style={styles.wrap}>
+      {replyBanner}
       {error ? (
         <ThemedText type="small" themeColor="danger" style={styles.error}>
           {error}
@@ -232,6 +268,24 @@ const styles = StyleSheet.create({
   error: {
     paddingHorizontal: Spacing.two,
     paddingBottom: Spacing.one,
+  },
+  replyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderRadius: Radius.medium,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+    marginBottom: Spacing.two,
+  },
+  replyBannerAccent: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: Radius.pill,
+  },
+  replyBannerText: {
+    flex: 1,
+    gap: 1,
   },
   composer: {
     flexDirection: 'row',

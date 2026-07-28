@@ -5,20 +5,43 @@ export function getOrCreateDm(otherUserId: string) {
   return supabase.rpc('get_or_create_dm', { other_user_id: otherUserId });
 }
 
-export function sendMessageRequest(conversationId: string, content: string) {
-  return supabase.from('messages').insert({ conversation_id: conversationId, content });
-}
-
-export function sendMediaMessageRequest(conversationId: string, mediaPath: string, mediaType: ChatMediaType) {
+export function sendMessageRequest(conversationId: string, content: string, parentMessageId?: string) {
   return supabase
     .from('messages')
-    .insert({ conversation_id: conversationId, media_path: mediaPath, media_type: mediaType, view_once: true });
+    .insert({ conversation_id: conversationId, content, parent_message_id: parentMessageId ?? null });
 }
 
-export function sendVoiceMessageRequest(conversationId: string, audioUrl: string, durationSeconds: number) {
+export function sendMediaMessageRequest(
+  conversationId: string,
+  mediaPath: string,
+  mediaType: ChatMediaType,
+  parentMessageId?: string
+) {
   return supabase
     .from('messages')
-    .insert({ conversation_id: conversationId, audio_url: audioUrl, audio_duration_seconds: durationSeconds });
+    .insert({
+      conversation_id: conversationId,
+      media_path: mediaPath,
+      media_type: mediaType,
+      view_once: true,
+      parent_message_id: parentMessageId ?? null,
+    });
+}
+
+export function sendVoiceMessageRequest(
+  conversationId: string,
+  audioUrl: string,
+  durationSeconds: number,
+  parentMessageId?: string
+) {
+  return supabase
+    .from('messages')
+    .insert({
+      conversation_id: conversationId,
+      audio_url: audioUrl,
+      audio_duration_seconds: durationSeconds,
+      parent_message_id: parentMessageId ?? null,
+    });
 }
 
 // content is a minimal fallback, not what actually renders — the

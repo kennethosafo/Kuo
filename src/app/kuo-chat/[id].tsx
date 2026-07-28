@@ -38,11 +38,12 @@ import { hexToRgba } from '@/lib/color-utils';
 import { formatClockTime } from '@/lib/format-time';
 import type { KuoChannelType } from '@/lib/kuo-channels';
 import { pinKuoMessageRequest, unpinKuoMessageRequest } from '@/lib/kuo-pins';
+import { KUO_MESSAGE_REACTION_EMOJIS, type KuoMessageReactionEmoji } from '@/lib/kuo-message-reactions';
 import { safeBack } from '@/lib/navigation';
 import { setKuoMentionsOnlyRequest, toggleKuoMuteRequest } from '@/lib/notifications';
 import { reportCommunity, reportKuoMessage } from '@/lib/reports';
 import { supabase } from '@/lib/supabase';
-import type { KuoChannel, KuoMessage, KuoPinnedMessage } from '@/types/database';
+import type { KuoChannel, KuoMessage, KuoMessageReaction, KuoPinnedMessage } from '@/types/database';
 
 const REPORT_REASONS = ['Spam', 'Harassment', 'Inappropriate content', 'Other'];
 
@@ -88,6 +89,7 @@ function MessageRow({
   onOpenThread,
   onOpenMedia,
   onLongPressMessage,
+  reactions = [],
 }: {
   message: KuoMessage;
   grouped: boolean;
@@ -95,6 +97,7 @@ function MessageRow({
   onOpenThread?: (id: string) => void;
   onOpenMedia: (message: KuoMessage) => void;
   onLongPressMessage?: (message: KuoMessage) => void;
+  reactions?: KuoMessageReaction[];
 }) {
   const theme = useTheme();
   const isConsumed = !message.is_mine && message.viewed_by_me;
@@ -103,6 +106,7 @@ function MessageRow({
     : { backgroundColor: theme.surface, borderBottomLeftRadius: 4 };
   const textColor = message.is_mine ? theme.accentText : theme.text;
   const timeColor = message.is_mine ? hexToRgba(theme.accentText, 0.65) : theme.textSecondary;
+  const reactionRows = reactions;
 
   const innerBubble = message.audio_url ? (
     <VoiceNoteBubble
@@ -140,8 +144,8 @@ function MessageRow({
   // needing its own copy of the same gesture.
   const bubbleContent = (
     <Pressable
-      onLongPress={canPin ? () => onLongPressMessage?.(message) : undefined}
-      disabled={!canPin}
+      onLongPress={() => onLongPressMessage?.(message)}
+      disabled={!onLongPressMessage}
       style={styles.bubbleLongPressWrap}>
       {message.pinned_at ? (
         <View style={[styles.pinIndicator, message.is_mine ? { right: 6 } : { left: 6 }]}>
@@ -149,6 +153,20 @@ function MessageRow({
         </View>
       ) : null}
       {innerBubble}
+      {reactionRows.length ? (
+        <View style={styles.reactionRow}>
+          {Array.from(new Set(reactionRows.map((reaction) => reaction.emoji))).map((emoji) => (
+            <View key={emoji} style={[styles.reactionChip, { backgroundColor: theme.surfaceSelected }]}>
+              <ThemedText type="small">{emoji}</ThemedText>
+              {reactionRows.filter((reaction) => reaction.emoji === emoji).length > 1 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {reactionRows.filter((reaction) => reaction.emoji === emoji).length}
+                </ThemedText>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
     </Pressable>
   );
 
@@ -344,6 +362,8 @@ function KuoChannelView({
     sendMedia,
     sendVoice,
     markViewed,
+    reactions,
+    toggleReaction,
   } = useKuoChannel(communityId, activeChannelId);
   const { pinned, isLoading: isLoadingPinned, refresh: refreshPinned } = useKuoPinnedMessages(activeChannelId);
   const listRef = useRef<FlatList<KuoMessage>>(null);
@@ -380,14 +400,17 @@ function KuoChannelView({
   }
 
   function handleLongPressMessage(message: KuoMessage) {
-    if (!canPin) return;
+    const selectedReaction = reactions[message.id]?.find((reaction) => reaction.user_id === currentUserId)?.emoji;
     showActionSheet({
-      title: message.pinned_at ? 'Unpin this message?' : 'Pin this message?',
-      options: [
-        message.pinned_at
-          ? { label: 'Unpin', onPress: () => handleUnpin(message.id) }
-          : { label: 'Pin', onPress: () => handlePin(message.id) },
-      ],
+      title: message.sender_display_name ?? 'Message',
+      emojiRow: {
+        emojis: KUO_MESSAGE_REACTION_EMOJIS,
+        selected: selectedReaction,
+        onSelect: (emoji) => toggleReaction(message.id, emoji as KuoMessageReactionEmoji),
+      },
+      options: canPin
+        ? [message.pinned_at ? { label: 'Unpin', onPress: () => handleUnpin(message.id) } : { label: 'Pin', onPress: () => handlePin(message.id) }]
+        : [],
     });
   }
 
@@ -619,6 +642,7 @@ function KuoChannelView({
               onOpenThread={onOpenThread}
               onOpenMedia={handleOpenMedia}
               onLongPressMessage={handleLongPressMessage}
+              reactions={reactions[item.id] ?? []}
             />
           )}
         />
@@ -1007,6 +1031,20 @@ const styles = StyleSheet.create({
   },
   bubbleLongPressWrap: {
     position: 'relative',
+  },
+  reactionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 4,
+  },
+  reactionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   pinIndicator: {
     position: 'absolute',

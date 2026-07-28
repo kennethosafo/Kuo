@@ -22,9 +22,23 @@ import { useTheme } from '@/hooks/use-theme';
 import { hexToRgba } from '@/lib/color-utils';
 import { primaryCardImageUrl } from '@/lib/event-media';
 import { formatClockTime, formatEventDateTime, formatRelativeTime } from '@/lib/format-time';
+import { MESSAGE_REACTION_EMOJIS, type MessageReactionEmoji } from '@/lib/message-reactions';
 import { safeBack } from '@/lib/navigation';
 import { supabase } from '@/lib/supabase';
-import type { Event, FeedPost, Message } from '@/types/database';
+import type { Event, FeedPost, Message, MessageReaction } from '@/types/database';
+
+// One-line stand-in for a message wherever a full bubble doesn't fit —
+// the quote block, the composer reply banner, and the long-press
+// sheet's title. Shared messages already carry exactly these strings
+// as their fallback content (see lib/messages.ts), so this matches
+// what the inbox preview shows for the same rows.
+function describeMessage(message: Message): string {
+  if (message.audio_url) return 'Voice note';
+  if (message.shared_post_id) return 'Shared a Kasa';
+  if (message.shared_event_id) return 'Shared an event';
+  if (message.media_path) return message.media_type === 'video' ? 'Video' : 'Photo';
+  return message.content?.trim() ? message.content : 'Message';
+}
 
 // A message groups with the one before it (tighter spacing, no
 // repeated chrome) when it's the same sender within a few minutes —
@@ -60,9 +74,12 @@ export default function MessageThreadScreen() {
     retryMessage,
     discardMessage,
     markViewed,
+    reactions,
+    toggleReaction,
   } = useMessages(conversationId);
   const partnerStatus = useConversationPartnerStatus(conversationId);
   const [viewingMessage, setViewingMessage] = useState<Message | null>(null);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   // Not threaded through route params like otherUserName/otherUserAvatarUrl
   // — every call site pushing here would need updating for one badge,
   // so this fetches it directly instead, same shape as the partner
@@ -95,6 +112,7 @@ export default function MessageThreadScreen() {
   // setTimeout scroll-to-end hack — it anchors the viewport to the
   // latest message by default, which is where a chat opens.
   const listData = useMemo(() => [...messages].reverse(), [messages]);
+  const messagesById = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
 
   function handleOpenMedia(message: Message) {
     setViewingMessage(message);
@@ -106,6 +124,39 @@ export default function MessageThreadScreen() {
       message: 'It was never delivered — this only removes it from your screen.',
       options: [{ label: 'Remove', destructive: true, onPress: () => discardMessage(localId) }],
     });
+  }
+
+  function handleMessageLongPress(message: LocalMessage) {
+    if (message.localStatus) return;
+    const selectedReaction = reactions[message.id]?.find((reaction) => reaction.user_id === session?.user.id)?.emoji;
+    showActionSheet({
+      title: message.sender_id === session?.user.id ? 'You' : otherUserName ?? 'Message',
+      message: describeMessage(message),
+      emojiRow: {
+        emojis: MESSAGE_REACTION_EMOJIS,
+        selected: selectedReaction,
+        onSelect: (emoji) => toggleReaction(message.id, emoji as MessageReactionEmoji),
+      },
+      options: [{ label: 'Reply', onPress: () => setReplyingTo(message) }],
+    });
+  }
+
+  async function sendReplyText(text: string) {
+    const sent = await sendMessage(text, replyingTo?.id);
+    if (sent) setReplyingTo(null);
+    return sent;
+  }
+
+  async function sendReplyMedia(path: string, type: 'image' | 'video') {
+    const sent = await sendMedia(path, type, replyingTo?.id);
+    if (sent) setReplyingTo(null);
+    return sent;
+  }
+
+  async function sendReplyVoice(url: string, durationSeconds: number) {
+    const sent = await sendVoice(url, durationSeconds, replyingTo?.id);
+    if (sent) setReplyingTo(null);
+    return sent;
   }
 
   return (
@@ -187,6 +238,10 @@ export default function MessageThreadScreen() {
               onOpenMedia={() => handleOpenMedia(item)}
               onRetry={() => retryMessage(item.id)}
               onDiscard={() => handleDiscard(item.id)}
+              onLongPress={() => handleMessageLongPress(item)}
+              reactions={reactions[item.id] ?? []}
+              parentMessage={item.parent_message_id ? messagesById.get(item.parent_message_id) : undefined}
+              currentUserId={session?.user.id}
             />
           )}
         />
@@ -194,9 +249,18 @@ export default function MessageThreadScreen() {
         <ChatComposer
           folderId={conversationId}
           placeholder="Message"
-          onSendText={sendMessage}
-          onSendMedia={sendMedia}
-          onSendVoice={sendVoice}
+          onSendText={sendReplyText}
+          onSendMedia={sendReplyMedia}
+          onSendVoice={sendReplyVoice}
+          replyTo={
+            replyingTo
+              ? {
+                  authorName: replyingTo.sender_id === session?.user.id ? 'yourself' : otherUserName ?? 'them',
+                  snippet: describeMessage(replyingTo),
+                }
+              : null
+          }
+          onCancelReply={() => setReplyingTo(null)}
         />
       </KeyboardAvoidingView>
 
@@ -227,6 +291,10 @@ function MessageBubble({
   onOpenMedia,
   onRetry,
   onDiscard,
+  onLongPress,
+  reactions,
+  parentMessage,
+  currentUserId,
 }: {
   message: LocalMessage;
   isMine: boolean;
@@ -235,6 +303,10 @@ function MessageBubble({
   onOpenMedia: () => void;
   onRetry: () => void;
   onDiscard: () => void;
+  onLongPress: () => void;
+  reactions: MessageReaction[];
+  parentMessage?: Message;
+  currentUserId?: string;
 }) {
   const theme = useTheme();
   const tailStyle = isMine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 };
@@ -247,6 +319,30 @@ function MessageBubble({
   // target (long-press removes it).
   const isPending = message.localStatus === 'pending';
   const isFailed = message.localStatus === 'failed';
+  const reactionSummary = reactions.length ? (
+    <View style={styles.reactionRow}>
+      {Array.from(new Set(reactions.map((reaction) => reaction.emoji))).map((emoji) => (
+        <View key={emoji} style={[styles.reactionChip, { backgroundColor: theme.surfaceSelected }]}>
+          <ThemedText type="small">{emoji}</ThemedText>
+          {reactions.filter((reaction) => reaction.emoji === emoji).length > 1 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {reactions.filter((reaction) => reaction.emoji === emoji).length}
+            </ThemedText>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  ) : null;
+  const quote = message.parent_message_id ? (
+    <View style={[styles.replyQuote, { borderLeftColor: isMine ? hexToRgba(theme.accentText, 0.75) : theme.accent }]}>
+      <ThemedText type="smallBold" style={{ color: textColor }} numberOfLines={1}>
+        {parentMessage?.sender_id === currentUserId ? 'You' : 'Reply'}
+      </ThemedText>
+      <ThemedText type="small" style={{ color: textColor, opacity: 0.78 }} numberOfLines={1}>
+        {parentMessage ? describeMessage(parentMessage) : 'Original message unavailable'}
+      </ThemedText>
+    </View>
+  ) : null;
 
   return (
     <Animated.View
@@ -254,11 +350,14 @@ function MessageBubble({
       style={[styles.bubbleRow, { justifyContent: isMine ? 'flex-end' : 'flex-start', marginTop: grouped ? 4 : Spacing.three }]}>
       {message.audio_url ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
-          <VoiceNoteBubble
-            path={message.audio_url}
-            durationSeconds={message.audio_duration_seconds ?? 0}
-            tone={isMine ? 'mine' : 'theirs'}
-          />
+          {quote}
+          <Pressable onLongPress={onLongPress} delayLongPress={350}>
+            <VoiceNoteBubble
+              path={message.audio_url}
+              durationSeconds={message.audio_duration_seconds ?? 0}
+              tone={isMine ? 'mine' : 'theirs'}
+            />
+          </Pressable>
           <View style={styles.timestampRow}>
             <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
               {formatClockTime(message.created_at)}
@@ -267,51 +366,65 @@ function MessageBubble({
               <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
             ) : null}
           </View>
+          {reactionSummary}
         </View>
       ) : message.shared_post_id ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {quote}
           <SharedPostPreview
             postId={message.shared_post_id}
             timestamp={message.created_at}
             isMine={isMine}
             isRead={isRead}
+            onLongPress={onLongPress}
           />
+          {reactionSummary}
         </View>
       ) : message.shared_event_id ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {quote}
           <SharedEventPreview
             eventId={message.shared_event_id}
             timestamp={message.created_at}
             isMine={isMine}
             isRead={isRead}
+            onLongPress={onLongPress}
           />
+          {reactionSummary}
         </View>
       ) : message.media_path ? (
-        <Pressable
-          onPress={onOpenMedia}
-          disabled={!!message.viewed_at}
-          accessibilityRole="button"
-          accessibilityLabel={
-            message.viewed_at
-              ? `${message.media_type === 'video' ? 'Video' : 'Photo'} message, opened`
-              : `${message.media_type === 'video' ? 'Video' : 'Photo'} message, tap to view`
-          }
-          style={[styles.bubble, styles.mediaBubble, bubbleStyle, CardShadow, { opacity: message.viewed_at ? 0.6 : 1 }]}>
-          <Ionicons
-            name={message.viewed_at ? 'checkmark-circle-outline' : message.media_type === 'video' ? 'videocam' : 'image'}
-            size={16}
-            color={textColor}
-          />
-          <ThemedText type="small" style={{ color: textColor, fontWeight: '600' }}>
-            {message.viewed_at ? 'Opened' : `${message.media_type === 'video' ? 'Video' : 'Photo'} · tap to view`}
-          </ThemedText>
-        </Pressable>
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          <Pressable
+            onPress={onOpenMedia}
+            onLongPress={onLongPress}
+            delayLongPress={350}
+            disabled={!!message.viewed_at}
+            accessibilityRole="button"
+            accessibilityLabel={
+              message.viewed_at
+                ? `${message.media_type === 'video' ? 'Video' : 'Photo'} message, opened`
+                : `${message.media_type === 'video' ? 'Video' : 'Photo'} message, tap to view`
+            }
+            style={[styles.bubble, styles.mediaBubble, bubbleStyle, CardShadow, { opacity: message.viewed_at ? 0.6 : 1 }]}>
+            {quote}
+            <Ionicons
+              name={message.viewed_at ? 'checkmark-circle-outline' : message.media_type === 'video' ? 'videocam' : 'image'}
+              size={16}
+              color={textColor}
+            />
+            <ThemedText type="small" style={{ color: textColor, fontWeight: '600' }}>
+              {message.viewed_at ? 'Opened' : `${message.media_type === 'video' ? 'Video' : 'Photo'} · tap to view`}
+            </ThemedText>
+          </Pressable>
+          {reactionSummary}
+        </View>
       ) : (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
           <Pressable
             onPress={isFailed ? onRetry : undefined}
-            onLongPress={isFailed ? onDiscard : undefined}
-            disabled={!isFailed}
+            onLongPress={isFailed ? onDiscard : onLongPress}
+            delayLongPress={350}
+            disabled={false}
             // Non-failed bubbles stay accessibility-transparent so the
             // message text reads plainly; a failed bubble is one
             // actionable element.
@@ -327,6 +440,7 @@ function MessageBubble({
               isPending && { opacity: 0.55 },
               isFailed && { backgroundColor: hexToRgba(theme.danger, 0.15) },
             ]}>
+            {quote}
             <ThemedText type="default" style={{ color: textColor }}>
               {message.content}
             </ThemedText>
@@ -348,6 +462,7 @@ function MessageBubble({
               </ThemedText>
             </View>
           ) : null}
+          {reactionSummary}
         </View>
       )}
     </Animated.View>
@@ -366,11 +481,13 @@ function SharedPostPreview({
   timestamp,
   isMine,
   isRead,
+  onLongPress,
 }: {
   postId: string;
   timestamp: string;
   isMine: boolean;
   isRead: boolean;
+  onLongPress: () => void;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -417,6 +534,8 @@ function SharedPostPreview({
   return (
     <Pressable
       onPress={() => router.push(`/post/${post.id}`)}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={[styles.sharedPostBubble, CardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={styles.sharedPostHeader}>
         <Avatar
@@ -466,11 +585,13 @@ function SharedEventPreview({
   timestamp,
   isMine,
   isRead,
+  onLongPress,
 }: {
   eventId: string;
   timestamp: string;
   isMine: boolean;
   isRead: boolean;
+  onLongPress: () => void;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -517,6 +638,8 @@ function SharedEventPreview({
   return (
     <Pressable
       onPress={() => router.push(`/events/${event.id}`)}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={[styles.sharedPostBubble, CardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       {imageUrl ? (
         <Image source={{ uri: imageUrl }} style={styles.sharedPostImage} contentFit="cover" />
@@ -636,6 +759,27 @@ const styles = StyleSheet.create({
     gap: 3,
     marginTop: 3,
     paddingHorizontal: Spacing.one,
+  },
+  replyQuote: {
+    borderLeftWidth: 3,
+    paddingLeft: Spacing.two,
+    marginBottom: Spacing.one,
+    maxWidth: 230,
+  },
+  reactionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 4,
+    paddingHorizontal: Spacing.one,
+  },
+  reactionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   sharedPostBubble: {
     maxWidth: '78%',

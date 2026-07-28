@@ -1099,6 +1099,30 @@ export type Database = {
           },
         ]
       }
+      kuo_message_reactions: {
+        Row: {
+          created_at: string
+          emoji: string
+          id: string
+          message_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          emoji: string
+          id?: string
+          message_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          emoji?: string
+          id?: string
+          message_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       likes: {
         Row: {
           created_at: string
@@ -1156,6 +1180,30 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: {
+          created_at: string
+          emoji: string
+          id: string
+          message_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          emoji: string
+          id?: string
+          message_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          emoji?: string
+          id?: string
+          message_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           audio_duration_seconds: number | null
@@ -1166,6 +1214,7 @@ export type Database = {
           id: string
           media_path: string | null
           media_type: 'image' | 'video' | null
+          parent_message_id: string | null
           search_vector: unknown
           sender_id: string
           shared_event_id: string | null
@@ -1182,6 +1231,7 @@ export type Database = {
           id?: string
           media_path?: string | null
           media_type?: string | null
+          parent_message_id?: string | null
           search_vector?: unknown
           sender_id?: string
           shared_event_id?: string | null
@@ -1198,6 +1248,7 @@ export type Database = {
           id?: string
           media_path?: string | null
           media_type?: string | null
+          parent_message_id?: string | null
           search_vector?: unknown
           sender_id?: string
           shared_event_id?: string | null
@@ -1219,6 +1270,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "conversations_with_preview"
             referencedColumns: ["conversation_id"]
+          },
+          {
+            foreignKeyName: "messages_parent_message_id_fkey"
+            columns: ["parent_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "messages_sender_id_fkey"
@@ -3871,6 +3929,8 @@ export type Profile = Database['public']['Tables']['profiles']['Row'];
 export type FeedPost = Database['public']['Views']['feed_posts']['Row'];
 export type Comment = Database['public']['Views']['comments_feed']['Row'];
 export type Message = Database['public']['Tables']['messages']['Row'];
+export type MessageReaction = Database['public']['Tables']['message_reactions']['Row'];
+export type KuoMessageReaction = Database['public']['Tables']['kuo_message_reactions']['Row'];
 export type ConversationPreview = Database['public']['Views']['conversations_with_preview']['Row'];
 export type CommunityWithMembership = Database['public']['Views']['communities_with_membership']['Row'];
 export type CommunityRosterMember = Database['public']['Views']['community_roster']['Row'];

@@ -1,17 +1,30 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useAuth } from '@/contexts/auth-context';
 import type { ChatMediaType } from '@/lib/chat-media';
 import { markKuoChannelReadRequest } from '@/lib/kuo-channels';
 import { markKuoMessageViewedRequest, sendKuoMediaMessageRequest, sendKuoMessageRequest, sendKuoVoiceMessageRequest } from '@/lib/kuo-chat';
+import {
+  addKuoMessageReactionRequest,
+  getKuoMessageReactionsRequest,
+  removeKuoMessageReactionRequest,
+  type KuoMessageReactionEmoji,
+} from '@/lib/kuo-message-reactions';
 import { supabase } from '@/lib/supabase';
-import type { KuoMessage, KuoMessageRow } from '@/types/database';
+import type { KuoMessage, KuoMessageReaction, KuoMessageRow } from '@/types/database';
 
 // The channel opens on the latest page (fetched descending, then
 // reversed so state stays ascending — matching the view's own
 // ORDER BY created_at asc and the realtime append below); older
 // pages prepend on demand.
 const PAGE_SIZE = 50;
+type ReactionsMap = Record<string, KuoMessageReaction[]>;
+
+function groupReactions(rows: KuoMessageReaction[]): ReactionsMap {
+  const map: ReactionsMap = {};
+  for (const row of rows) (map[row.message_id] ??= []).push(row);
+  return map;
+}
 
 // Modeled directly on hooks/use-messages.ts (DMs) — same no-optimistic-
 // insert reasoning (Realtime broadcasts every INSERT back to the
@@ -31,10 +44,15 @@ export function useKuoChannel(communityId: string, channelId: string) {
   const { session } = useAuth();
   const instanceId = useId();
   const [messages, setMessages] = useState<KuoMessage[]>([]);
+  const [reactions, setReactions] = useState<ReactionsMap>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadedIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    loadedIdsRef.current = new Set(messages.map((message) => message.id));
+  }, [messages]);
 
   const load = useCallback(async () => {
     const { data, error: fetchError } = await supabase
@@ -53,6 +71,10 @@ export function useKuoChannel(communityId: string, channelId: string) {
       const rows = data ?? [];
       setMessages([...rows].reverse());
       setHasMore(rows.length === PAGE_SIZE);
+      if (rows.length) {
+        const { data: reactionRows } = await getKuoMessageReactionsRequest(rows.map((message) => message.id));
+        setReactions(groupReactions(reactionRows ?? []));
+      }
     }
     setIsLoading(false);
   }, [channelId]);
@@ -89,6 +111,10 @@ export function useKuoChannel(communityId: string, channelId: string) {
         return [...rows.filter((m) => !seen.has(m.id)), ...current];
       });
       setHasMore((data ?? []).length === PAGE_SIZE);
+      if (rows.length) {
+        const { data: reactionRows } = await getKuoMessageReactionsRequest(rows.map((message) => message.id));
+        setReactions((current) => ({ ...current, ...groupReactions(reactionRows ?? []) }));
+      }
     }
     setIsLoadingMore(false);
   }
@@ -142,6 +168,31 @@ export function useKuoChannel(communityId: string, channelId: string) {
           );
         }
       )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'kuo_message_reactions' }, (payload) => {
+        const row = payload.new as KuoMessageReaction;
+        if (!loadedIdsRef.current.has(row.message_id)) return;
+        setReactions((current) => {
+          const rows = current[row.message_id] ?? [];
+          return rows.some((reaction) => reaction.id === row.id)
+            ? current
+            : { ...current, [row.message_id]: [...rows.filter((reaction) => !(reaction.user_id === row.user_id && reaction.id.startsWith('optimistic-'))), row] };
+        });
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'kuo_message_reactions' }, (payload) => {
+        const removedId = (payload.old as { id?: string }).id;
+        if (!removedId) return;
+        setReactions((current) => {
+          for (const [messageId, rows] of Object.entries(current)) {
+            if (!rows.some((reaction) => reaction.id === removedId)) continue;
+            const nextRows = rows.filter((reaction) => reaction.id !== removedId);
+            const next = { ...current };
+            if (nextRows.length) next[messageId] = nextRows;
+            else delete next[messageId];
+            return next;
+          }
+          return current;
+        });
+      })
       .subscribe();
 
     return () => {
@@ -172,5 +223,28 @@ export function useKuoChannel(communityId: string, channelId: string) {
     return true;
   }
 
-  return { messages, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, markViewed };
+  async function toggleReaction(messageId: string, emoji: KuoMessageReactionEmoji) {
+    if (!session || !messages.some((message) => message.id === messageId)) return;
+    const userId = session.user.id;
+    const previous = reactions[messageId] ?? [];
+    const mine = previous.find((reaction) => reaction.user_id === userId);
+    const removing = mine?.emoji === emoji;
+    const next = removing
+      ? previous.filter((reaction) => reaction.user_id !== userId)
+      : [...previous.filter((reaction) => reaction.user_id !== userId), { id: `optimistic-${Date.now()}`, message_id: messageId, user_id: userId, emoji, created_at: new Date().toISOString() }];
+    setReactions((current) => ({ ...current, [messageId]: next }));
+    if (mine) {
+      const { error: removeError } = await removeKuoMessageReactionRequest(messageId, userId);
+      if (removeError) {
+        setReactions((current) => ({ ...current, [messageId]: previous }));
+        return;
+      }
+    }
+    if (!removing) {
+      const { error: addError } = await addKuoMessageReactionRequest(messageId, userId, emoji);
+      if (addError) setReactions((current) => ({ ...current, [messageId]: previous }));
+    }
+  }
+
+  return { messages, reactions, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, markViewed, toggleReaction };
 }

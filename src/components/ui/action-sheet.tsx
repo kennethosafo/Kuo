@@ -12,9 +12,20 @@ interface ActionSheetOption {
   onPress: () => void;
 }
 
+// Optional emoji row rendered between the header and the options —
+// used by the DM long-press sheet for reactions. Matches the story
+// viewer's reaction tray visual language (large glyphs, the selected
+// one scaled up).
+interface ActionSheetEmojiRow {
+  emojis: readonly string[];
+  selected?: string | null;
+  onSelect: (emoji: string) => void;
+}
+
 interface ActionSheetConfig {
   title: string;
   message?: string;
+  emojiRow?: ActionSheetEmojiRow;
   options: ActionSheetOption[];
 }
 
@@ -58,6 +69,28 @@ export function ActionSheetHost() {
                   </ThemedText>
                 ) : null}
               </View>
+
+              {config.emojiRow ? (
+                <View style={styles.emojiRow}>
+                  {config.emojiRow.emojis.map((emoji) => (
+                    <Pressable
+                      key={emoji}
+                      onPress={() => {
+                        close();
+                        config.emojiRow?.onSelect(emoji);
+                      }}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`React with ${emoji}`}
+                      accessibilityState={{ selected: config.emojiRow?.selected === emoji }}
+                      style={styles.emojiButton}>
+                      <ThemedText style={[styles.emoji, config.emojiRow?.selected === emoji && styles.emojiSelected]}>
+                        {emoji}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
               {config.options.map((option) => (
                 <Pressable
@@ -105,6 +138,26 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     paddingBottom: Spacing.two,
     gap: 2,
+  },
+  emojiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+  },
+  emojiButton: {
+    padding: 2,
+  },
+  emoji: {
+    // See the story viewer's reactionConfirmEmoji note — an emoji at a
+    // fontSize taller than ThemedText's default lineHeight gets
+    // clipped, so the lineHeight has to be overridden alongside.
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  emojiSelected: {
+    transform: [{ scale: 1.25 }],
   },
   optionRow: {
     paddingHorizontal: Spacing.four,
