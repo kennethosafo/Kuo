@@ -1,0 +1,20 @@
+-- "Share to DM" previously just embedded a formatted text blob
+-- (formatPostShareText, still used for the native OS share sheet,
+-- unaffected) as a plain message — unclickable, no preview, nothing
+-- distinguishing it from a normal text message. This adds a real
+-- reference so the chat bubble can render an actual tappable preview
+-- of the shared Kasa instead.
+--
+-- on delete set null (not cascade): if the shared post is later
+-- deleted, the message itself should survive — the bubble just falls
+-- back to "this Kasa is no longer available" client-side, same
+-- graceful-degradation posture as a expired/removed story.
+--
+-- No extra RLS validation on the value itself (e.g. checking the
+-- sender could currently see that post) — messages_insert_participant
+-- already covers who can write into this conversation at all, and the
+-- real enforcement for what a shared post's preview reveals happens
+-- at READ time: each viewer fetches the preview through their own
+-- feed_posts (author redaction for anonymous posts, blocks, etc. all
+-- still apply exactly as they do everywhere else feed_posts is read).
+alter table public.messages add column shared_post_id uuid references public.posts (id) on delete set null;

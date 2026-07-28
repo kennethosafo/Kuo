@@ -1,0 +1,35 @@
+-- SECURITY FIX — reports_review (0003_open_signup_and_school.sql,
+-- extended by 0025_kuo_reports.sql) is a `security_invoker = false`
+-- view — bypasses RLS by design — documented in both migrations as
+-- "dashboard-only, never granted to authenticated/anon". That
+-- assumption was wrong: Supabase's project-template default
+-- privileges auto-grant `authenticated` full rights (select/insert/
+-- update/delete/truncate) on every new table/view in `public` unless
+-- explicitly revoked, the same root cause 0049 fixed for `anon` on
+-- feed_posts/events_feed/etc. 0049 deliberately left `authenticated`'s
+-- default grants alone, reasoning "RLS narrows what authenticated can
+-- do" — true for every other authenticated-facing view in this
+-- schema, but false here: this view has no auth.uid() scoping at all,
+-- by design, since it's meant to be read only via the dashboard's
+-- RLS-bypassing owner role. Confirmed live: `authenticated` held full
+-- grants on it. Exploit: any authenticated user could read every
+-- report, including the real identity (author_id/author_name) behind
+-- any reported anonymous post, plus the reporter's own identity.
+revoke all privileges on public.reports_review from authenticated, anon;
+
+-- Separately confirmed (not fixed here): 0049's `alter default
+-- privileges for role supabase_admin ... revoke all ... from anon`
+-- never actually took effect — live pg_default_acl still shows
+-- supabase_admin's default ACL granting anon full rights on new
+-- tables/sequences/functions. Re-attempting the same statement from
+-- this migration connection fails with "permission denied to change
+-- default privileges" (SQLSTATE 42501) — this role can't alter
+-- supabase_admin's default ACL from here. Needs doing directly via
+-- the Supabase dashboard SQL editor (which may run with different
+-- privileges) or a support request; until then, any NEW table/view/
+-- function created by supabase_admin (e.g. via Studio's table editor)
+-- will silently reopen full anon access, same as every object 0049
+-- had to individually revoke. Every object created via this
+-- migrations path is owned by `postgres`, whose default ACL is
+-- already clean, so this gap only applies to objects created directly
+-- through Studio.

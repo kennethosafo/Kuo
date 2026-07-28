@@ -1,0 +1,46 @@
+import { supabase } from '@/lib/supabase';
+import type { ChatMediaType } from '@/lib/chat-media';
+
+export function getOrCreateDm(otherUserId: string) {
+  return supabase.rpc('get_or_create_dm', { other_user_id: otherUserId });
+}
+
+export function sendMessageRequest(conversationId: string, content: string) {
+  return supabase.from('messages').insert({ conversation_id: conversationId, content });
+}
+
+export function sendMediaMessageRequest(conversationId: string, mediaPath: string, mediaType: ChatMediaType) {
+  return supabase
+    .from('messages')
+    .insert({ conversation_id: conversationId, media_path: mediaPath, media_type: mediaType, view_once: true });
+}
+
+export function sendVoiceMessageRequest(conversationId: string, audioUrl: string, durationSeconds: number) {
+  return supabase
+    .from('messages')
+    .insert({ conversation_id: conversationId, audio_url: audioUrl, audio_duration_seconds: durationSeconds });
+}
+
+// content is a minimal fallback, not what actually renders — the
+// bubble shows a live preview fetched by shared_post_id (see
+// MessageBubble in message/[conversationId].tsx), which stays correct
+// even if the post is later edited. It's still necessary: if the
+// shared post is later deleted, shared_post_id gets set to null (see
+// 0081/0082) — without a real content value already sitting there,
+// that update would itself fail messages_content_or_media_check, and
+// the post could never be deleted at all.
+export function sendSharedPostRequest(conversationId: string, postId: string) {
+  return supabase.from('messages').insert({ conversation_id: conversationId, content: 'Shared a Kasa', shared_post_id: postId });
+}
+
+export function markDmMessageViewedRequest(messageId: string) {
+  return supabase.rpc('mark_dm_message_viewed', { target_message_id: messageId });
+}
+
+export function markConversationReadRequest(conversationId: string, userId: string) {
+  return supabase
+    .from('conversation_participants')
+    .update({ last_read_at: new Date().toISOString() })
+    .eq('conversation_id', conversationId)
+    .eq('user_id', userId);
+}

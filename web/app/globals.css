@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* Ported 1:1 from src/constants/theme.ts's Colors.light — the app's
+   default theme. A public share page doesn't try to guess or match
+   the visitor's OS dark-mode preference; it always presents the same
+   branded look. */
+:root {
+  --color-background: #f4f4f2;
+  --color-surface: #ffffff;
+  --color-surface-selected: #e8e7e3;
+  --color-border: #e2e0db;
+  --color-text: #222222;
+  --color-text-secondary: #6e6c68;
+  --color-accent: #6fb7e9;
+  --color-accent-text: #14232e;
+}
+
+@theme inline {
+  --color-background: var(--color-background);
+  --color-surface: var(--color-surface);
+  --color-surface-selected: var(--color-surface-selected);
+  --color-border: var(--color-border);
+  --color-text: var(--color-text);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-accent: var(--color-accent);
+  --color-accent-text: var(--color-accent-text);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}

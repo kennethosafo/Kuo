@@ -1,0 +1,550 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInUp } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Avatar } from '@/components/avatar';
+import { ChatBackground } from '@/components/chat-background';
+import { ChatComposer } from '@/components/chat-composer';
+import { MediaViewer } from '@/components/media-viewer';
+import { OfficialBadge } from '@/components/official-badge';
+import { ThemedText } from '@/components/themed-text';
+import { showActionSheet } from '@/components/ui/action-sheet';
+import { VoiceNoteBubble } from '@/components/voice-note-bubble';
+import { CardShadow, Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
+import { isRecentlyActive, useConversationPartnerStatus } from '@/hooks/use-conversation-partner-status';
+import { useMessages, type LocalMessage } from '@/hooks/use-messages';
+import { useTheme } from '@/hooks/use-theme';
+import { hexToRgba } from '@/lib/color-utils';
+import { formatClockTime, formatRelativeTime } from '@/lib/format-time';
+import { safeBack } from '@/lib/navigation';
+import { supabase } from '@/lib/supabase';
+import type { FeedPost, Message } from '@/types/database';
+
+// A message groups with the one before it (tighter spacing, no
+// repeated chrome) when it's the same sender within a few minutes —
+// same "don't repeat what's obvious" grouping every mainstream chat
+// app uses instead of treating every message as a standalone block.
+const GROUP_WINDOW_MS = 5 * 60_000;
+
+function isGrouped(current: Message, previous: Message | undefined): boolean {
+  if (!previous) return false;
+  if (previous.sender_id !== current.sender_id) return false;
+  return new Date(current.created_at).getTime() - new Date(previous.created_at).getTime() < GROUP_WINDOW_MS;
+}
+
+export default function MessageThreadScreen() {
+  const theme = useTheme();
+  const router = useRouter();
+  const { session } = useAuth();
+  const { conversationId, otherUserId, otherUserName, otherUserAvatarUrl } = useLocalSearchParams<{
+    conversationId: string;
+    otherUserId?: string;
+    otherUserName?: string;
+    otherUserAvatarUrl?: string;
+  }>();
+
+  const {
+    messages,
+    isLoadingMore,
+    error: messagesError,
+    loadOlder,
+    sendMessage,
+    sendMedia,
+    sendVoice,
+    retryMessage,
+    discardMessage,
+    markViewed,
+  } = useMessages(conversationId);
+  const partnerStatus = useConversationPartnerStatus(conversationId);
+  const [viewingMessage, setViewingMessage] = useState<Message | null>(null);
+  // Not threaded through route params like otherUserName/otherUserAvatarUrl
+  // — every call site pushing here would need updating for one badge,
+  // so this fetches it directly instead, same shape as the partner
+  // presence lookup just above.
+  const [otherUserIsOfficial, setOtherUserIsOfficial] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from('conversations_with_preview')
+      .select('other_user_is_official')
+      .eq('conversation_id', conversationId)
+      .maybeSingle()
+      .then(({ data }) => setOtherUserIsOfficial(data?.other_user_is_official ?? false));
+  }, [conversationId]);
+
+  const isPartnerOnline = isRecentlyActive(partnerStatus?.lastActiveAt ?? null);
+  // Null lastActiveAt means they've never opened the app since presence
+  // shipped — show "Offline" rather than nothing, so the status line is
+  // always present on a real conversation (Telegram-style).
+  const partnerStatusLabel = !partnerStatus
+    ? null
+    : isPartnerOnline
+      ? 'Online'
+      : partnerStatus.lastActiveAt
+        ? `Active ${formatRelativeTime(partnerStatus.lastActiveAt)} ago`
+        : 'Offline';
+
+  // The hook keeps messages ascending (oldest first); the inverted
+  // list wants them newest-first. Inverted also replaces the old
+  // setTimeout scroll-to-end hack — it anchors the viewport to the
+  // latest message by default, which is where a chat opens.
+  const listData = useMemo(() => [...messages].reverse(), [messages]);
+
+  function handleOpenMedia(message: Message) {
+    setViewingMessage(message);
+  }
+
+  function handleDiscard(localId: string) {
+    showActionSheet({
+      title: 'Remove this message?',
+      message: 'It was never delivered — this only removes it from your screen.',
+      options: [{ label: 'Remove', destructive: true, onPress: () => discardMessage(localId) }],
+    });
+  }
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <ChatBackground />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+        <View style={[styles.topBar, { backgroundColor: hexToRgba(theme.surface, 0.85) }]}>
+          <Pressable
+            onPress={() => safeBack('/(tabs)/messages')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Back to messages">
+            <Ionicons name="chevron-back" size={26} color={theme.text} />
+          </Pressable>
+          <Pressable
+            onPress={() => otherUserId && router.push(`/user/${otherUserId}`)}
+            disabled={!otherUserId}
+            style={styles.topBarTitle}>
+            <Avatar url={otherUserAvatarUrl} label={(otherUserName ?? 'S').charAt(0).toUpperCase()} size={28} />
+            <View>
+              <View style={styles.titleNameRow}>
+                <ThemedText type="heading" numberOfLines={1}>
+                  {otherUserName ?? 'Message'}
+                </ThemedText>
+                {otherUserIsOfficial ? <OfficialBadge size={15} /> : null}
+              </View>
+              {partnerStatusLabel ? (
+                <ThemedText type="small" themeColor={isPartnerOnline ? 'accent' : 'textSecondary'}>
+                  {partnerStatusLabel}
+                </ThemedText>
+              ) : null}
+            </View>
+          </Pressable>
+          <View style={{ width: 26 }} />
+        </View>
+
+        <FlatList
+          inverted
+          data={listData}
+          keyExtractor={(message) => message.id}
+          contentContainerStyle={styles.listContent}
+          onEndReached={() => loadOlder()}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={
+            // In inverted mode the footer renders at the visual top —
+            // exactly where "loading older" feedback belongs.
+            isLoadingMore ? (
+              <ActivityIndicator color={theme.accent} style={styles.footerSpinner} />
+            ) : null
+          }
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <View style={[styles.emptyIcon, { backgroundColor: hexToRgba(theme.accent, 0.15) }]}>
+                <Ionicons
+                  name={messagesError ? 'alert-circle-outline' : 'chatbubble-ellipses-outline'}
+                  size={26}
+                  color={theme.accent}
+                />
+              </View>
+              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
+                {messagesError ? 'Couldn’t load this conversation.' : 'No messages yet. Say hello.'}
+              </ThemedText>
+            </View>
+          }
+          renderItem={({ item, index }) => (
+            <MessageBubble
+              message={item}
+              isMine={item.sender_id === session?.user.id}
+              // listData is newest-first, so the message "before" this
+              // one (the older bubble it may group with) sits at the
+              // next index.
+              grouped={isGrouped(item, listData[index + 1])}
+              isRead={
+                !!partnerStatus?.lastReadAt &&
+                new Date(item.created_at).getTime() <= new Date(partnerStatus.lastReadAt).getTime()
+              }
+              onOpenMedia={() => handleOpenMedia(item)}
+              onRetry={() => retryMessage(item.id)}
+              onDiscard={() => handleDiscard(item.id)}
+            />
+          )}
+        />
+
+        <ChatComposer
+          folderId={conversationId}
+          placeholder="Message"
+          onSendText={sendMessage}
+          onSendMedia={sendMedia}
+          onSendVoice={sendVoice}
+        />
+      </KeyboardAvoidingView>
+
+      {viewingMessage && viewingMessage.media_path && viewingMessage.media_type ? (
+        <MediaViewer
+          path={viewingMessage.media_path}
+          mediaType={viewingMessage.media_type}
+          // Only marks as viewed once the signed URL has actually been
+          // obtained (i.e. access was granted) — calling markViewed any
+          // earlier raced the sign request and could revoke access
+          // (chat_media_can_view denies once viewed_at is set) before
+          // the recipient ever saw the media at all.
+          onConsume={
+            viewingMessage.sender_id === session?.user.id ? undefined : () => markViewed(viewingMessage.id)
+          }
+          onClose={() => setViewingMessage(null)}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function MessageBubble({
+  message,
+  isMine,
+  grouped,
+  isRead,
+  onOpenMedia,
+  onRetry,
+  onDiscard,
+}: {
+  message: LocalMessage;
+  isMine: boolean;
+  grouped: boolean;
+  isRead: boolean;
+  onOpenMedia: () => void;
+  onRetry: () => void;
+  onDiscard: () => void;
+}) {
+  const theme = useTheme();
+  const tailStyle = isMine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 };
+  const bubbleStyle = isMine ? { backgroundColor: theme.accent, ...tailStyle } : { backgroundColor: theme.surface, ...tailStyle };
+  const textColor = isMine ? theme.accentText : theme.text;
+  const timeColor = isMine ? hexToRgba(theme.accentText, 0.65) : theme.textSecondary;
+  // Optimistic local state (text sends only — see use-messages.ts):
+  // pending dims the bubble and swaps the read ticks for a clock;
+  // failed tints it danger and turns the whole bubble into the retry
+  // target (long-press removes it).
+  const isPending = message.localStatus === 'pending';
+  const isFailed = message.localStatus === 'failed';
+
+  return (
+    <Animated.View
+      entering={FadeInUp.duration(220)}
+      style={[styles.bubbleRow, { justifyContent: isMine ? 'flex-end' : 'flex-start', marginTop: grouped ? 4 : Spacing.three }]}>
+      {message.audio_url ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          <VoiceNoteBubble
+            path={message.audio_url}
+            durationSeconds={message.audio_duration_seconds ?? 0}
+            tone={isMine ? 'mine' : 'theirs'}
+          />
+          <View style={styles.timestampRow}>
+            <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+              {formatClockTime(message.created_at)}
+            </ThemedText>
+            {isMine ? (
+              <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+            ) : null}
+          </View>
+        </View>
+      ) : message.shared_post_id ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          <SharedPostPreview
+            postId={message.shared_post_id}
+            timestamp={message.created_at}
+            isMine={isMine}
+            isRead={isRead}
+          />
+        </View>
+      ) : message.media_path ? (
+        <Pressable
+          onPress={onOpenMedia}
+          disabled={!!message.viewed_at}
+          accessibilityRole="button"
+          accessibilityLabel={
+            message.viewed_at
+              ? `${message.media_type === 'video' ? 'Video' : 'Photo'} message, opened`
+              : `${message.media_type === 'video' ? 'Video' : 'Photo'} message, tap to view`
+          }
+          style={[styles.bubble, styles.mediaBubble, bubbleStyle, CardShadow, { opacity: message.viewed_at ? 0.6 : 1 }]}>
+          <Ionicons
+            name={message.viewed_at ? 'checkmark-circle-outline' : message.media_type === 'video' ? 'videocam' : 'image'}
+            size={16}
+            color={textColor}
+          />
+          <ThemedText type="small" style={{ color: textColor, fontWeight: '600' }}>
+            {message.viewed_at ? 'Opened' : `${message.media_type === 'video' ? 'Video' : 'Photo'} · tap to view`}
+          </ThemedText>
+        </Pressable>
+      ) : (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          <Pressable
+            onPress={isFailed ? onRetry : undefined}
+            onLongPress={isFailed ? onDiscard : undefined}
+            disabled={!isFailed}
+            // Non-failed bubbles stay accessibility-transparent so the
+            // message text reads plainly; a failed bubble is one
+            // actionable element.
+            accessible={isFailed}
+            accessibilityRole={isFailed ? 'button' : undefined}
+            accessibilityLabel={
+              isFailed ? `Message not delivered: ${message.content ?? ''}. Activate to retry, hold to remove.` : undefined
+            }
+            style={[
+              styles.bubble,
+              bubbleStyle,
+              CardShadow,
+              isPending && { opacity: 0.55 },
+              isFailed && { backgroundColor: hexToRgba(theme.danger, 0.15) },
+            ]}>
+            <ThemedText type="default" style={{ color: textColor }}>
+              {message.content}
+            </ThemedText>
+            <View style={styles.timestampRow}>
+              <ThemedText type="small" style={{ color: timeColor, fontSize: 10 }}>
+                {formatClockTime(message.created_at)}
+              </ThemedText>
+              {isMine && !isPending && !isFailed ? (
+                <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={timeColor} />
+              ) : null}
+              {isPending ? <Ionicons name="time-outline" size={12} color={timeColor} /> : null}
+            </View>
+          </Pressable>
+          {isFailed ? (
+            <View style={styles.failedRow}>
+              <Ionicons name="alert-circle-outline" size={12} color={theme.danger} />
+              <ThemedText type="small" style={{ color: theme.danger, fontSize: 10 }}>
+                Not delivered · Tap to retry
+              </ThemedText>
+            </View>
+          ) : null}
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+type SharedPostData = Pick<FeedPost, 'id' | 'content' | 'image_url' | 'is_anonymous' | 'author_display_name' | 'author_avatar_url'>;
+
+// Fetched per-bubble (not eager-joined into the message list) so the
+// preview is always read through the viewer's own feed_posts — the
+// same author-redaction/blocking rules that apply everywhere else a
+// post is shown apply here too, and it degrades gracefully if the
+// post was since deleted.
+function SharedPostPreview({
+  postId,
+  timestamp,
+  isMine,
+  isRead,
+}: {
+  postId: string;
+  timestamp: string;
+  isMine: boolean;
+  isRead: boolean;
+}) {
+  const theme = useTheme();
+  const router = useRouter();
+  const [post, setPost] = useState<SharedPostData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    supabase
+      .from('feed_posts')
+      .select('id, content, image_url, is_anonymous, author_display_name, author_avatar_url')
+      .eq('id', postId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!isMounted) return;
+        setPost(data);
+        setIsLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [postId]);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.sharedPostBubble, styles.sharedPostLoading, { backgroundColor: theme.surface }]}>
+        <ActivityIndicator size="small" color={theme.textSecondary} />
+      </View>
+    );
+  }
+
+  if (!post) {
+    return (
+      <View style={[styles.sharedPostBubble, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          This Kasa is no longer available
+        </ThemedText>
+      </View>
+    );
+  }
+
+  const authorLabel = post.is_anonymous ? 'Anonymous' : (post.author_display_name ?? 'Someone');
+
+  return (
+    <Pressable
+      onPress={() => router.push(`/post/${post.id}`)}
+      style={[styles.sharedPostBubble, CardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View style={styles.sharedPostHeader}>
+        <Avatar
+          url={post.is_anonymous ? null : post.author_avatar_url}
+          label={authorLabel.charAt(0).toUpperCase()}
+          size={22}
+        />
+        <ThemedText type="small" style={styles.sharedPostAuthor}>
+          {authorLabel}
+        </ThemedText>
+      </View>
+
+      {post.content ? (
+        <ThemedText type="small" numberOfLines={3} style={{ color: theme.text }}>
+          {post.content}
+        </ThemedText>
+      ) : null}
+
+      {post.image_url ? (
+        <Image source={{ uri: post.image_url }} style={styles.sharedPostImage} contentFit="cover" />
+      ) : null}
+
+      <View style={styles.timestampRow}>
+        <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+          {formatClockTime(timestamp)}
+        </ThemedText>
+        {isMine ? (
+          <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+  },
+  topBarTitle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
+  titleNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  listContent: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.three,
+    flexGrow: 1,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingTop: Spacing.six,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    textAlign: 'center',
+  },
+  footerSpinner: {
+    paddingVertical: Spacing.three,
+  },
+  bubbleRow: {
+    flexDirection: 'row',
+  },
+  bubble: {
+    maxWidth: '78%',
+    borderRadius: 18,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  mediaBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  timestampRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 3,
+    marginTop: 2,
+  },
+  failedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 3,
+    paddingHorizontal: Spacing.one,
+  },
+  sharedPostBubble: {
+    maxWidth: '78%',
+    width: 240,
+    borderRadius: Radius.medium,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: Spacing.three,
+    gap: Spacing.one,
+  },
+  sharedPostLoading: {
+    height: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sharedPostHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+  },
+  sharedPostAuthor: {
+    fontWeight: '700',
+  },
+  sharedPostImage: {
+    width: '100%',
+    height: 140,
+    borderRadius: Radius.small,
+    marginTop: 2,
+  },
+});
