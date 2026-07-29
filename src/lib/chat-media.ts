@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { IMAGE_PRESETS, optimizeImage, type OptimizedImage } from '@/lib/image-optimizer';
 
 export type ChatMediaType = 'image' | 'video';
 
@@ -14,15 +15,23 @@ export async function uploadChatMedia(
   fileUri: string,
   mediaType: ChatMediaType
 ): Promise<string> {
-  const response = await fetch(fileUri);
+  // Compress images before upload (the feed preset's 1600px ceiling is
+  // plenty for fullscreen chat viewing). Videos are untouched. No-op
+  // passthrough until the next native rebuild adds expo-image-manipulator
+  // — see image-optimizer.ts.
+  const optimized: OptimizedImage =
+    mediaType === 'image' ? await optimizeImage(fileUri, IMAGE_PRESETS.FEED_IMAGE) : { uri: fileUri, contentType: null };
+  const response = await fetch(optimized.uri);
   const blob = await response.blob();
-  const extension = fileUri.split('.').pop() ?? (mediaType === 'video' ? 'mp4' : 'jpg');
+  const extension = optimized.uri.split('.').pop() ?? (mediaType === 'video' ? 'mp4' : 'jpg');
   const randomId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const path = `${folderId}/${randomId}.${extension}`;
 
   const { error } = await supabase.storage
     .from('chat-media')
-    .upload(path, blob, { contentType: blob.type || (mediaType === 'video' ? 'video/mp4' : 'image/jpeg') });
+    .upload(path, blob, {
+      contentType: blob.type || optimized.contentType || (mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
+    });
 
   if (error) throw error;
   return path;

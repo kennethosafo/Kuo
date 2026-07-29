@@ -1,3 +1,4 @@
+import { IMAGE_PRESETS, optimizeImage } from '@/lib/image-optimizer';
 import { supabase } from '@/lib/supabase';
 
 // Stable path per profile (not randomized, unlike post/story images)
@@ -8,14 +9,18 @@ import { supabase } from '@/lib/supabase';
 // no anonymity concern here specifically, an avatar is always shown
 // attached to your real identity, never surfaced on an anonymous post.
 export async function uploadAvatar(uploadToken: string, imageUri: string): Promise<string> {
-  const response = await fetch(imageUri);
+  // Compress before upload (avatars render at most a few hundred px —
+  // a raw camera file is pure waste). No-op passthrough until the next
+  // native rebuild adds expo-image-manipulator — see image-optimizer.ts.
+  const optimized = await optimizeImage(imageUri, IMAGE_PRESETS.AVATAR);
+  const response = await fetch(optimized.uri);
   const blob = await response.blob();
-  const extension = imageUri.split('.').pop() ?? 'jpg';
+  const extension = optimized.uri.split('.').pop() ?? 'jpg';
   const path = `${uploadToken}/avatar.${extension}`;
 
   const { error: uploadError } = await supabase.storage
     .from('avatars')
-    .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+    .upload(path, blob, { contentType: blob.type || optimized.contentType || 'image/jpeg', upsert: true });
 
   if (uploadError) throw uploadError;
 

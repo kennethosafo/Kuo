@@ -1,5 +1,6 @@
 import * as VideoThumbnails from 'expo-video-thumbnails';
 
+import { IMAGE_PRESETS, optimizeImage, type OptimizedImage } from '@/lib/image-optimizer';
 import { supabase } from '@/lib/supabase';
 import { uploadPath } from '@/lib/storage-path';
 import type { Event } from '@/types/database';
@@ -67,11 +68,17 @@ export async function uploadEventMediaItem(
   fileUri: string,
   mediaType: EventMediaType
 ): Promise<UploadedEventMedia> {
-  const extension = fileUri.split('.').pop() ?? (mediaType === 'video' ? 'mp4' : 'jpg');
+  // Compress images before upload. Videos are untouched — their poster
+  // thumbnails below come out of expo-video-thumbnails already small, so
+  // those are uploaded as-is too. No-op passthrough until the next
+  // native rebuild adds expo-image-manipulator — see image-optimizer.ts.
+  const optimized: OptimizedImage =
+    mediaType === 'image' ? await optimizeImage(fileUri, IMAGE_PRESETS.FEED_IMAGE) : { uri: fileUri, contentType: null };
+  const extension = optimized.uri.split('.').pop() ?? (mediaType === 'video' ? 'mp4' : 'jpg');
   const mediaUrl = await uploadToEventImages(
     uploadToken,
-    fileUri,
-    mediaType === 'video' ? 'video/mp4' : 'image/jpeg',
+    optimized.uri,
+    optimized.contentType ?? (mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
     extension
   );
 

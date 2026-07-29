@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { supabase } from '@/lib/supabase';
 import { registerPushToken, unregisterPushToken } from '@/lib/push';
+import { captureException } from '@/lib/sentry';
 import type { Profile } from '@/types/database';
 
 interface AuthContextValue {
@@ -36,6 +37,9 @@ async function fetchProfile(userId: string): Promise<{ profile: Profile | null; 
 
   if (error) {
     console.error('Failed to load profile', error);
+    // Crash reporting: a profile-load failure is otherwise only ever
+    // logged locally. No-op when Sentry has no DSN — see lib/sentry.ts.
+    captureException(error);
     return { profile: null, error: error.message };
   }
   return { profile: data, error: null };

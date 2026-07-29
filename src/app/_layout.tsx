@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { registerGlobals, setLogLevel } from '@livekit/react-native';
+import * as Sentry from '@sentry/react-native';
 import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ErrorBoundary } from '@/components/error-boundary';
 import { ActionSheetHost } from '@/components/ui/action-sheet';
 import { Button } from '@/components/ui/button';
 import { PromptHost } from '@/components/ui/prompt';
@@ -16,9 +18,19 @@ import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { ThemeModeProvider, useThemeMode } from '@/contexts/theme-context';
 import { VoiceCallProvider } from '@/contexts/voice-call-context';
 import { routeForPushData, type PushRoute } from '@/lib/push';
+import { SENTRY_DSN } from '@/lib/sentry';
 import { Spacing } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
+
+// Crash reporting. Sentry.init runs once at module scope, per the Sentry
+// Expo docs — but ONLY when a DSN is configured (EXPO_PUBLIC_SENTRY_DSN,
+// see lib/sentry.ts). With no DSN there is no init, no network activity,
+// and no Sentry.wrap on the root component below: the app behaves
+// exactly as it did before Sentry was added.
+if (SENTRY_DSN) {
+  Sentry.init({ dsn: SENTRY_DSN });
+}
 
 // Must run once, before any LiveKit API is touched anywhere in the
 // app — registers the WebRTC globals LiveKit's JS layer expects to
@@ -37,11 +49,21 @@ registerGlobals();
 // effect on the app's own error handling or on what a real user sees.
 setLogLevel('silent');
 
-export default function RootLayout() {
+export default SENTRY_DSN ? Sentry.wrap(RootLayout) : RootLayout;
+
+function RootLayout() {
   return (
     <ThemeModeProvider>
       <AuthProvider>
-        <RootNavigator />
+        {/*
+          Root error boundary: inside the providers (so its fallback
+          screen can read the theme) but around the whole navigator, so a
+          render crash in any screen shows the branded fallback instead
+          of whitescreening the app. See components/error-boundary.tsx.
+        */}
+        <ErrorBoundary>
+          <RootNavigator />
+        </ErrorBoundary>
       </AuthProvider>
     </ThemeModeProvider>
   );

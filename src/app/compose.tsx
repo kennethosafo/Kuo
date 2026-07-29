@@ -24,6 +24,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { getCategoryMeta } from '@/constants/post-categories';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
+import { IMAGE_PRESETS, optimizeImage } from '@/lib/image-optimizer';
 import { safeBack } from '@/lib/navigation';
 import { anonymousUploadPath, uploadPath } from '@/lib/storage-path';
 import { supabase } from '@/lib/supabase';
@@ -144,9 +145,14 @@ export default function ComposeScreen() {
   }
 
   async function uploadImage(): Promise<string> {
-    const response = await fetch(imageUri!);
+    // Compress before upload — the raw camera file is multi-MB and the
+    // feed renders it into small boxes anyway. No-op passthrough until
+    // the next native rebuild adds expo-image-manipulator — see
+    // image-optimizer.ts.
+    const optimized = await optimizeImage(imageUri!, IMAGE_PRESETS.FEED_IMAGE);
+    const response = await fetch(optimized.uri);
     const blob = await response.blob();
-    const extension = imageUri!.split('.').pop() ?? 'jpg';
+    const extension = optimized.uri.split('.').pop() ?? 'jpg';
     // Anonymous posts go to the identity-free 'anon' folder — your
     // upload_token is learnable from your public avatar URL, so a
     // token-prefixed photo on an "anonymous" post names its author
@@ -157,7 +163,7 @@ export default function ComposeScreen() {
 
     const { error: uploadError } = await supabase.storage
       .from('post-images')
-      .upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+      .upload(path, blob, { contentType: blob.type || optimized.contentType || 'image/jpeg' });
 
     if (uploadError) throw uploadError;
 
