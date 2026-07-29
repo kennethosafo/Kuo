@@ -5,6 +5,17 @@ export function getOrCreateDm(otherUserId: string) {
   return supabase.rpc('get_or_create_dm', { other_user_id: otherUserId });
 }
 
+// Group DMs (0102): name is optional — an empty string stores null and
+// the inbox falls back to a comma-joined member-name title
+// (conversations_with_preview.group_title).
+export function createGroupRequest(name: string, memberIds: string[]) {
+  return supabase.rpc('create_group_conversation', { group_name: name, member_ids: memberIds });
+}
+
+export function addGroupMemberRequest(conversationId: string, userId: string) {
+  return supabase.rpc('add_group_member', { target_conversation_id: conversationId, new_user_id: userId });
+}
+
 export function sendMessageRequest(conversationId: string, content: string, parentMessageId?: string) {
   return supabase
     .from('messages')

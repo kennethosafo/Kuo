@@ -488,6 +488,25 @@ export function PostCard({
             </Pressable>
           </View>
 
+          {post.answer_question_text ? (
+            // Q&A answer (0098): the question this Kasa answers,
+            // rendered as a dimmed quote above the answer itself. The
+            // asker is anonymous by construction — the view only ever
+            // exposes the question text, never an identity.
+            <View
+              style={[
+                styles.questionQuote,
+                { backgroundColor: theme.surfaceSelected, borderLeftColor: theme.accent },
+              ]}>
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                Q:
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.questionQuoteText}>
+                {post.answer_question_text}
+              </ThemedText>
+            </View>
+          ) : null}
+
           {post.content ? (
             <ThemedText type={post.is_spotlight ? 'heading' : 'default'} style={styles.content}>
               {post.content}
@@ -653,6 +672,17 @@ const styles = StyleSheet.create({
   content: {
     lineHeight: 22,
     paddingBottom: Spacing.two,
+  },
+  questionQuote: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    borderLeftWidth: 3,
+    borderRadius: Radius.medium,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
+  questionQuoteText: {
+    flex: 1,
   },
   pollWrap: {
     gap: Spacing.two,

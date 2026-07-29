@@ -2,7 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,11 +28,13 @@ import { CardShadow, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { isRecentlyActive, useConversationPartnerStatus } from '@/hooks/use-conversation-partner-status';
 import { useMessages, type LocalMessage } from '@/hooks/use-messages';
+import { useProfileSearch } from '@/hooks/use-profile-search';
 import { useTheme } from '@/hooks/use-theme';
 import { hexToRgba } from '@/lib/color-utils';
 import { primaryCardImageUrl } from '@/lib/event-media';
 import { formatClockTime, formatEventDateTime, formatRelativeTime } from '@/lib/format-time';
 import { MESSAGE_REACTION_EMOJIS, type MessageReactionEmoji } from '@/lib/message-reactions';
+import { addGroupMemberRequest } from '@/lib/messages';
 import { safeBack } from '@/lib/navigation';
 import { supabase } from '@/lib/supabase';
 import type { Event, FeedPost, Message, MessageReaction } from '@/types/database';
@@ -56,12 +68,17 @@ export default function MessageThreadScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { session } = useAuth();
-  const { conversationId, otherUserId, otherUserName, otherUserAvatarUrl } = useLocalSearchParams<{
-    conversationId: string;
-    otherUserId?: string;
-    otherUserName?: string;
-    otherUserAvatarUrl?: string;
-  }>();
+  const { conversationId, otherUserId, otherUserName, otherUserAvatarUrl, isGroup: isGroupParam, groupTitle, memberCount } =
+    useLocalSearchParams<{
+      conversationId: string;
+      otherUserId?: string;
+      otherUserName?: string;
+      otherUserAvatarUrl?: string;
+      isGroup?: string;
+      groupTitle?: string;
+      memberCount?: string;
+    }>();
+  const isGroup = isGroupParam === '1';
 
   const {
     messages,
@@ -77,9 +94,13 @@ export default function MessageThreadScreen() {
     reactions,
     toggleReaction,
   } = useMessages(conversationId);
-  const partnerStatus = useConversationPartnerStatus(conversationId);
+  // Presence/read-receipts are 1:1 concepts — the poll stays off in
+  // group mode, and partnerStatus being null hides the status line and
+  // read ticks below.
+  const partnerStatus = useConversationPartnerStatus(conversationId, !isGroup);
   const [viewingMessage, setViewingMessage] = useState<Message | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [showAddMember, setShowAddMember] = useState(false);
   // Not threaded through route params like otherUserName/otherUserAvatarUrl
   // — every call site pushing here would need updating for one badge,
   // so this fetches it directly instead, same shape as the partner
@@ -94,6 +115,41 @@ export default function MessageThreadScreen() {
       .maybeSingle()
       .then(({ data }) => setOtherUserIsOfficial(data?.other_user_is_official ?? false));
   }, [conversationId]);
+
+  // Group mode: a bubble from someone else needs a sender-name line,
+  // but messages carry only sender_id. Names come from profiles_search
+  // (the same curated view the picker uses) for the senders currently
+  // on screen — blocked members simply fall out of the result and fall
+  // back to a generic label.
+  const [memberNames, setMemberNames] = useState<Map<string, string>>(new Map());
+  const senderIds = useMemo(
+    () => (isGroup ? Array.from(new Set(messages.map((message) => message.sender_id))) : []),
+    [isGroup, messages]
+  );
+  const senderIdsKey = senderIds.join(',');
+
+  useEffect(() => {
+    if (!isGroup || senderIds.length === 0) return;
+    supabase
+      .from('profiles_search')
+      .select('id, full_name')
+      .in('id', senderIds)
+      .then(({ data }) => {
+        if (!data) return;
+        setMemberNames((current) => {
+          const next = new Map(current);
+          for (const profile of data) next.set(profile.id, profile.full_name);
+          return next;
+        });
+      });
+    // senderIdsKey is the stable representation of senderIds for the
+    // dependency array; the array itself is rebuilt every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGroup, senderIdsKey]);
+
+  function senderNameFor(userId: string): string {
+    return memberNames.get(userId)?.split(' ')[0] ?? 'Member';
+  }
 
   const isPartnerOnline = isRecentlyActive(partnerStatus?.lastActiveAt ?? null);
   // Null lastActiveAt means they've never opened the app since presence
@@ -130,7 +186,8 @@ export default function MessageThreadScreen() {
     if (message.localStatus) return;
     const selectedReaction = reactions[message.id]?.find((reaction) => reaction.user_id === session?.user.id)?.emoji;
     showActionSheet({
-      title: message.sender_id === session?.user.id ? 'You' : otherUserName ?? 'Message',
+      title:
+        message.sender_id === session?.user.id ? 'You' : isGroup ? senderNameFor(message.sender_id) : otherUserName ?? 'Message',
       message: describeMessage(message),
       emojiRow: {
         emojis: MESSAGE_REACTION_EMOJIS,
@@ -172,25 +229,45 @@ export default function MessageThreadScreen() {
             <Ionicons name="chevron-back" size={26} color={theme.text} />
           </Pressable>
           <Pressable
-            onPress={() => otherUserId && router.push(`/user/${otherUserId}`)}
-            disabled={!otherUserId}
+            onPress={() => !isGroup && otherUserId && router.push(`/user/${otherUserId}`)}
+            disabled={isGroup || !otherUserId}
             style={styles.topBarTitle}>
-            <Avatar url={otherUserAvatarUrl} label={(otherUserName ?? 'S').charAt(0).toUpperCase()} size={28} />
+            {isGroup ? (
+              <View style={[styles.groupAvatar, { backgroundColor: hexToRgba(theme.accent, 0.15) }]}>
+                <Ionicons name="people" size={15} color={theme.accent} />
+              </View>
+            ) : (
+              <Avatar url={otherUserAvatarUrl} label={(otherUserName ?? 'S').charAt(0).toUpperCase()} size={28} />
+            )}
             <View>
               <View style={styles.titleNameRow}>
                 <ThemedText type="heading" numberOfLines={1}>
-                  {otherUserName ?? 'Message'}
+                  {isGroup ? (groupTitle ?? 'Group') : (otherUserName ?? 'Message')}
                 </ThemedText>
-                {otherUserIsOfficial ? <OfficialBadge size={15} /> : null}
+                {!isGroup && otherUserIsOfficial ? <OfficialBadge size={15} /> : null}
               </View>
-              {partnerStatusLabel ? (
+              {isGroup ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {memberCount ? `${memberCount} members` : 'Group chat'}
+                </ThemedText>
+              ) : partnerStatusLabel ? (
                 <ThemedText type="small" themeColor={isPartnerOnline ? 'accent' : 'textSecondary'}>
                   {partnerStatusLabel}
                 </ThemedText>
               ) : null}
             </View>
           </Pressable>
-          <View style={{ width: 26 }} />
+          {isGroup ? (
+            <Pressable
+              onPress={() => setShowAddMember(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Add person to group">
+              <Ionicons name="person-add-outline" size={22} color={theme.text} />
+            </Pressable>
+          ) : (
+            <View style={{ width: 26 }} />
+          )}
         </View>
 
         <FlatList
@@ -223,27 +300,44 @@ export default function MessageThreadScreen() {
               </ThemedText>
             </View>
           }
-          renderItem={({ item, index }) => (
-            <MessageBubble
-              message={item}
-              isMine={item.sender_id === session?.user.id}
-              // listData is newest-first, so the message "before" this
-              // one (the older bubble it may group with) sits at the
-              // next index.
-              grouped={isGrouped(item, listData[index + 1])}
-              isRead={
-                !!partnerStatus?.lastReadAt &&
-                new Date(item.created_at).getTime() <= new Date(partnerStatus.lastReadAt).getTime()
-              }
-              onOpenMedia={() => handleOpenMedia(item)}
-              onRetry={() => retryMessage(item.id)}
-              onDiscard={() => handleDiscard(item.id)}
-              onLongPress={() => handleMessageLongPress(item)}
-              reactions={reactions[item.id] ?? []}
-              parentMessage={item.parent_message_id ? messagesById.get(item.parent_message_id) : undefined}
-              currentUserId={session?.user.id}
-            />
-          )}
+          renderItem={({ item, index }) => {
+            // listData is newest-first, so the message "before" this
+            // one (the older bubble it may group with) sits at the
+            // next index.
+            const grouped = isGrouped(item, listData[index + 1]);
+            const parent = item.parent_message_id ? messagesById.get(item.parent_message_id) : undefined;
+            return (
+              <MessageBubble
+                message={item}
+                isMine={item.sender_id === session?.user.id}
+                grouped={grouped}
+                // Group mode: a sender-name line tops each ungrouped
+                // bubble from someone else (grouped runs already have
+                // the name on the first bubble of the run).
+                senderName={
+                  isGroup && item.sender_id !== session?.user.id && !grouped
+                    ? senderNameFor(item.sender_id)
+                    : undefined
+                }
+                isRead={
+                  !!partnerStatus?.lastReadAt &&
+                  new Date(item.created_at).getTime() <= new Date(partnerStatus.lastReadAt).getTime()
+                }
+                onOpenMedia={() => handleOpenMedia(item)}
+                onRetry={() => retryMessage(item.id)}
+                onDiscard={() => handleDiscard(item.id)}
+                onLongPress={() => handleMessageLongPress(item)}
+                reactions={reactions[item.id] ?? []}
+                parentMessage={parent}
+                parentSenderName={
+                  isGroup && parent && parent.sender_id !== session?.user.id
+                    ? senderNameFor(parent.sender_id)
+                    : undefined
+                }
+                currentUserId={session?.user.id}
+              />
+            );
+          }}
         />
 
         <ChatComposer
@@ -255,7 +349,12 @@ export default function MessageThreadScreen() {
           replyTo={
             replyingTo
               ? {
-                  authorName: replyingTo.sender_id === session?.user.id ? 'yourself' : otherUserName ?? 'them',
+                  authorName:
+                    replyingTo.sender_id === session?.user.id
+                      ? 'yourself'
+                      : isGroup
+                        ? senderNameFor(replyingTo.sender_id)
+                        : otherUserName ?? 'them',
                   snippet: describeMessage(replyingTo),
                 }
               : null
@@ -279,7 +378,108 @@ export default function MessageThreadScreen() {
           onClose={() => setViewingMessage(null)}
         />
       ) : null}
+
+      {isGroup ? (
+        <AddMemberPicker
+          visible={showAddMember}
+          conversationId={conversationId}
+          onClose={() => setShowAddMember(false)}
+        />
+      ) : null}
     </SafeAreaView>
+  );
+}
+
+// Group-only "add person" sheet: a plain profile search (same hook as
+// new-message) where tapping a result calls add_group_member. The RPC
+// is the real gate (participant-only, no duplicates, 20-member cap) —
+// errors surface verbatim under the search bar.
+function AddMemberPicker({
+  visible,
+  conversationId,
+  onClose,
+}: {
+  visible: boolean;
+  conversationId: string;
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const [query, setQuery] = useState('');
+  const { results, isLoading } = useProfileSearch(query);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function handleAdd(userId: string) {
+    if (addingId) return;
+    setAddingId(userId);
+    setActionError(null);
+    const { error } = await addGroupMemberRequest(conversationId, userId);
+    setAddingId(null);
+    if (error) {
+      setActionError(error.message);
+    } else {
+      onClose();
+    }
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={styles.modalBackdrop}>
+        <View style={[styles.modalSheet, { backgroundColor: theme.background }]}>
+          <View style={styles.modalHeader}>
+            <ThemedText type="subtitle">Add to group</ThemedText>
+            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="close" size={24} color={theme.text} />
+            </Pressable>
+          </View>
+          <View style={[styles.modalSearchBar, { backgroundColor: theme.surface }]}>
+            <Ionicons name="search" size={18} color={theme.textSecondary} />
+            <TextInput
+              placeholder="Search by name"
+              placeholderTextColor={theme.textSecondary}
+              style={[styles.modalSearchInput, { color: theme.text }]}
+              value={query}
+              onChangeText={setQuery}
+              autoCapitalize="none"
+              autoFocus
+              returnKeyType="search"
+            />
+          </View>
+          {actionError ? (
+            <ThemedText type="small" style={[styles.modalError, { color: theme.danger }]}>
+              {actionError}
+            </ThemedText>
+          ) : null}
+          {isLoading ? (
+            <ActivityIndicator color={theme.accent} style={styles.modalLoading} />
+          ) : (
+            <FlatList
+              data={results}
+              keyExtractor={(person) => person.id}
+              keyboardShouldPersistTaps="handled"
+              ListEmptyComponent={
+                <ThemedText type="default" themeColor="textSecondary" style={styles.modalEmpty}>
+                  {query.trim() ? 'No one found' : 'Search for someone to add'}
+                </ThemedText>
+              }
+              renderItem={({ item }) => (
+                <Pressable onPress={() => handleAdd(item.id)} disabled={!!addingId} style={styles.modalRow}>
+                  <Avatar url={item.avatar_url} label={item.full_name.charAt(0).toUpperCase()} size={40} />
+                  <View style={styles.modalRowText}>
+                    <ThemedText type="smallBold">{item.full_name}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {item.year_level} · {item.school}
+                    </ThemedText>
+                  </View>
+                  {addingId === item.id ? <ActivityIndicator color={theme.accent} size="small" /> : null}
+                </Pressable>
+              )}
+              ItemSeparatorComponent={() => <View style={{ height: Spacing.three }} />}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -288,24 +488,31 @@ function MessageBubble({
   isMine,
   grouped,
   isRead,
+  senderName,
   onOpenMedia,
   onRetry,
   onDiscard,
   onLongPress,
   reactions,
   parentMessage,
+  parentSenderName,
   currentUserId,
 }: {
   message: LocalMessage;
   isMine: boolean;
   grouped: boolean;
   isRead: boolean;
+  // Group threads only: the small name line above an ungrouped bubble
+  // from someone else. Undefined in 1:1 threads (the header already
+  // says who's talking) and for your own bubbles.
+  senderName?: string;
   onOpenMedia: () => void;
   onRetry: () => void;
   onDiscard: () => void;
   onLongPress: () => void;
   reactions: MessageReaction[];
   parentMessage?: Message;
+  parentSenderName?: string;
   currentUserId?: string;
 }) {
   const theme = useTheme();
@@ -319,6 +526,11 @@ function MessageBubble({
   // target (long-press removes it).
   const isPending = message.localStatus === 'pending';
   const isFailed = message.localStatus === 'failed';
+  const senderNameLine = senderName ? (
+    <ThemedText type="smallBold" themeColor="accent" style={styles.senderName}>
+      {senderName}
+    </ThemedText>
+  ) : null;
   const reactionSummary = reactions.length ? (
     <View style={styles.reactionRow}>
       {Array.from(new Set(reactions.map((reaction) => reaction.emoji))).map((emoji) => (
@@ -336,7 +548,7 @@ function MessageBubble({
   const quote = message.parent_message_id ? (
     <View style={[styles.replyQuote, { borderLeftColor: isMine ? hexToRgba(theme.accentText, 0.75) : theme.accent }]}>
       <ThemedText type="smallBold" style={{ color: textColor }} numberOfLines={1}>
-        {parentMessage?.sender_id === currentUserId ? 'You' : 'Reply'}
+        {parentMessage?.sender_id === currentUserId ? 'You' : (parentSenderName ?? 'Reply')}
       </ThemedText>
       <ThemedText type="small" style={{ color: textColor, opacity: 0.78 }} numberOfLines={1}>
         {parentMessage ? describeMessage(parentMessage) : 'Original message unavailable'}
@@ -350,6 +562,7 @@ function MessageBubble({
       style={[styles.bubbleRow, { justifyContent: isMine ? 'flex-end' : 'flex-start', marginTop: grouped ? 4 : Spacing.three }]}>
       {message.audio_url ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
           {quote}
           <Pressable onLongPress={onLongPress} delayLongPress={350}>
             <VoiceNoteBubble
@@ -370,6 +583,7 @@ function MessageBubble({
         </View>
       ) : message.shared_post_id ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
           {quote}
           <SharedPostPreview
             postId={message.shared_post_id}
@@ -382,6 +596,7 @@ function MessageBubble({
         </View>
       ) : message.shared_event_id ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
           {quote}
           <SharedEventPreview
             eventId={message.shared_event_id}
@@ -394,6 +609,7 @@ function MessageBubble({
         </View>
       ) : message.media_path ? (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
           <Pressable
             onPress={onOpenMedia}
             onLongPress={onLongPress}
@@ -420,6 +636,7 @@ function MessageBubble({
         </View>
       ) : (
         <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
           <Pressable
             onPress={isFailed ? onRetry : undefined}
             onLongPress={isFailed ? onDiscard : onLongPress}
@@ -706,6 +923,67 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  groupAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  senderName: {
+    fontSize: 11,
+    marginBottom: 2,
+    paddingHorizontal: Spacing.one,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    height: '70%',
+    borderTopLeftRadius: Radius.large,
+    borderTopRightRadius: Radius.large,
+    padding: Spacing.four,
+    gap: Spacing.three,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalSearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  modalSearchInput: {
+    flex: 1,
+    fontSize: 16,
+    paddingVertical: Spacing.one,
+  },
+  modalError: {
+    paddingHorizontal: Spacing.one,
+  },
+  modalLoading: {
+    marginTop: Spacing.six,
+  },
+  modalEmpty: {
+    textAlign: 'center',
+    paddingTop: Spacing.six,
+  },
+  modalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  modalRowText: {
+    flex: 1,
+    gap: 1,
   },
   listContent: {
     paddingHorizontal: Spacing.three,

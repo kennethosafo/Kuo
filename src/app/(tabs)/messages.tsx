@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { NotesRail } from '@/components/notes-rail';
 import { ListRowSkeleton } from '@/components/skeletons';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,8 @@ export default function MessagesScreen() {
           </Pressable>
         </View>
       </View>
+
+      <NotesRail />
 
       {isLoading ? (
         <View style={styles.listContent}>
@@ -98,6 +101,9 @@ export default function MessagesScreen() {
                     otherUserId: item.other_user_id,
                     otherUserName: item.other_user_name,
                     otherUserAvatarUrl: item.other_user_avatar_url ?? '',
+                    isGroup: item.is_group ? '1' : '',
+                    groupTitle: item.is_group ? (item.group_title ?? 'Group') : '',
+                    memberCount: item.is_group ? String(item.member_count) : '',
                   },
                 })
               }
@@ -112,14 +118,16 @@ export default function MessagesScreen() {
 
 function ConversationRow({ conversation, onPress }: { conversation: ConversationPreview; onPress: () => void }) {
   const theme = useTheme();
-  const initial = conversation.other_user_name.charAt(0).toUpperCase();
+  const isGroup = conversation.is_group;
+  const title = isGroup ? (conversation.group_title ?? 'Group') : conversation.other_user_name;
+  const initial = title.charAt(0).toUpperCase();
   const hasUnread = conversation.unread_count > 0;
-  const isOnline = isRecentlyActive(conversation.other_user_last_active_at);
+  const isOnline = !isGroup && isRecentlyActive(conversation.other_user_last_active_at);
 
   return (
     <Pressable onPress={onPress} style={styles.row}>
       <View>
-        <Avatar url={conversation.other_user_avatar_url} label={initial} size={48} />
+        <Avatar url={isGroup ? null : conversation.other_user_avatar_url} label={initial} size={48} />
         {isOnline ? (
           <View style={[styles.onlineDot, { backgroundColor: theme.success, borderColor: theme.background }]} />
         ) : null}
@@ -127,9 +135,12 @@ function ConversationRow({ conversation, onPress }: { conversation: Conversation
 
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
-          <ThemedText type={hasUnread ? 'smallBold' : 'small'} numberOfLines={1} style={styles.name}>
-            {conversation.other_user_name}
-          </ThemedText>
+          <View style={styles.nameRow}>
+            {isGroup ? <Ionicons name="people-outline" size={14} color={theme.textSecondary} /> : null}
+            <ThemedText type={hasUnread ? 'smallBold' : 'small'} numberOfLines={1} style={styles.name}>
+              {title}
+            </ThemedText>
+          </View>
           {conversation.last_message_at ? (
             <ThemedText type="small" themeColor="textSecondary">
               {formatRelativeTime(conversation.last_message_at)}
@@ -140,7 +151,7 @@ function ConversationRow({ conversation, onPress }: { conversation: Conversation
           type={hasUnread ? 'smallBold' : 'small'}
           themeColor={hasUnread ? 'text' : 'textSecondary'}
           numberOfLines={1}>
-          {conversation.last_message ?? 'Say hi'}
+          {conversation.last_message ?? (isGroup ? `${conversation.member_count} members` : 'Say hi')}
         </ThemedText>
       </View>
 
@@ -216,6 +227,12 @@ const styles = StyleSheet.create({
   },
   name: {
     flex: 1,
+  },
+  nameRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   unreadDot: {
     minWidth: 20,

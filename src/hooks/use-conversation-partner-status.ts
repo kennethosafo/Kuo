@@ -26,7 +26,7 @@ interface ConversationPartnerStatus {
 // connection" presence approach elsewhere in this feature.
 const POLL_INTERVAL_MS = 15_000;
 
-export function useConversationPartnerStatus(conversationId: string) {
+export function useConversationPartnerStatus(conversationId: string, enabled = true) {
   const [status, setStatus] = useState<ConversationPartnerStatus | null>(null);
 
   const load = useCallback(async () => {
@@ -42,10 +42,14 @@ export function useConversationPartnerStatus(conversationId: string) {
   }, [conversationId]);
 
   useEffect(() => {
+    // Group conversations have no single "partner" — presence and read
+    // receipts are 1:1 concepts, so callers pass enabled=false and the
+    // poll never starts.
+    if (!enabled) return;
     load();
     const interval = setInterval(load, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [load]);
+  }, [load, enabled]);
 
   return status;
 }

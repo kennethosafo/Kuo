@@ -20,3 +20,14 @@ export function formatEventShareText(event: Event): string {
   const link = webUrl ? `${webUrl}/events/${event.id}` : `kuo://events/${event.id}`;
   return `${event.title}\n${formatEventDateTime(event.start_time)} · ${event.location}\n\n— via Kuo\n${link}`;
 }
+
+// Same web-first rule as formatEventShareText above: the public page
+// (web/app/q/[userId]) gives recipients without the app a real OG
+// preview and a tap-through into the app; the bare kuo:// link is the
+// fallback only when no web URL is configured.
+export function formatQaLinkShareText(userId: string, fullName: string): string {
+  const webUrl = process.env.EXPO_PUBLIC_WEB_URL;
+  const firstName = fullName.trim().split(/\s+/)[0] || 'me';
+  const link = webUrl ? `${webUrl}/q/${userId}` : `kuo://ask/${userId}`;
+  return `Ask ${firstName} anything, anonymously — on Kuo\n${link}`;
+}

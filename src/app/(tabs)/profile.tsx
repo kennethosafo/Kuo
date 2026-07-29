@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -21,6 +21,7 @@ import { useMyPosts } from '@/hooks/use-my-posts';
 import { useProfileStats } from '@/hooks/use-profile-stats';
 import { useSavedPosts } from '@/hooks/use-saved-posts';
 import { useTheme } from '@/hooks/use-theme';
+import { formatQaLinkShareText } from '@/lib/share-text';
 import type { CommunityWithMembership } from '@/types/database';
 
 type ProfileTab = 'posts' | 'communities' | 'saved';
@@ -177,6 +178,22 @@ export default function ProfileScreen() {
           </View>
 
           <Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} />
+
+          <View style={styles.qaRow}>
+            <Button label="Q&A inbox" variant="secondary" onPress={() => router.push('/qa-inbox')} />
+            <Button
+              label="Share your Q&A link"
+              onPress={() => {
+                if (!profile) return;
+                Share.share({ message: formatQaLinkShareText(profile.id, profile.full_name) });
+              }}
+            />
+          </View>
+
+          <View style={styles.qaRow}>
+            <Button label="GPA calculator" variant="secondary" onPress={() => router.push('/gpa')} />
+            <Button label="Timetable" variant="secondary" onPress={() => router.push('/timetable')} />
+          </View>
         </View>
 
         <View style={[styles.tabRow, { borderBottomColor: theme.border }]}>
@@ -353,6 +370,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginTop: Spacing.four,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  qaRow: {
+    gap: Spacing.two,
   },
   tabButton: {
     flex: 1,

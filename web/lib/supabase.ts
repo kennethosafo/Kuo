@@ -56,3 +56,27 @@ export const getPublicEventShare = cache(
     return data;
   }
 );
+
+// public_qa_profiles exposes ONLY id + full_name to the anon role
+// (0098, same minimization posture as public_event_shares) — the Q&A
+// share page renders just the recipient's first name from it.
+export interface PublicQaProfile {
+  id: string;
+  full_name: string;
+}
+
+export const getPublicQaProfile = cache(
+  async (userId: string): Promise<PublicQaProfile | null> => {
+    const { data, error } = await supabase
+      .from("public_qa_profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
+
+    // Same null-vs-throw split as getPublicEventShare above.
+    if (error) {
+      throw new Error(`Failed to load public Q&A profile ${userId}: ${error.message}`);
+    }
+    return data;
+  }
+);

@@ -566,14 +566,20 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          is_group: boolean
+          name: string | null
         }
         Insert: {
           created_at?: string
           id?: string
+          is_group?: boolean
+          name?: string | null
         }
         Update: {
           created_at?: string
           id?: string
+          is_group?: boolean
+          name?: string | null
         }
         Relationships: []
       }
@@ -751,6 +757,58 @@ export type Database = {
           {
             foreignKeyName: "events_creator_id_fkey"
             columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gpa_courses: {
+        Row: {
+          created_at: string
+          credit_hours: number
+          grade: string
+          id: string
+          name: string
+          semester: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          credit_hours: number
+          grade: string
+          id?: string
+          name: string
+          semester?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          credit_hours?: number
+          grade?: string
+          id?: string
+          name?: string
+          semester?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gpa_courses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gpa_courses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gpa_courses_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles_search"
             referencedColumns: ["id"]
@@ -1663,6 +1721,49 @@ export type Database = {
           },
         ]
       }
+      notes: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       poll_votes: {
         Row: {
           created_at: string
@@ -1725,6 +1826,7 @@ export type Database = {
       }
       posts: {
         Row: {
+          answer_question_id: string | null
           audio_duration_seconds: number | null
           audio_url: string | null
           author_avatar_url: string | null
@@ -1745,6 +1847,7 @@ export type Database = {
           search_vector: unknown
         }
         Insert: {
+          answer_question_id?: string | null
           audio_duration_seconds?: number | null
           audio_url?: string | null
           author_avatar_url?: string | null
@@ -1765,6 +1868,7 @@ export type Database = {
           search_vector?: unknown
         }
         Update: {
+          answer_question_id?: string | null
           audio_duration_seconds?: number | null
           audio_url?: string | null
           author_avatar_url?: string | null
@@ -1785,6 +1889,13 @@ export type Database = {
           search_vector?: unknown
         }
         Relationships: [
+          {
+            foreignKeyName: "posts_answer_question_id_fkey"
+            columns: ["answer_question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "posts_author_id_fkey"
             columns: ["author_id"]
@@ -1831,6 +1942,7 @@ export type Database = {
           cover_url: string | null
           created_at: string
           full_name: string
+          grading_system: string
           hidden_categories: string[]
           id: string
           is_official: boolean
@@ -1850,6 +1962,7 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           full_name: string
+          grading_system?: string
           hidden_categories?: string[]
           id: string
           is_official?: boolean
@@ -1869,6 +1982,7 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           full_name?: string
+          grading_system?: string
           hidden_categories?: string[]
           id?: string
           is_official?: boolean
@@ -1908,6 +2022,48 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      questions: {
+        Row: {
+          answered_at: string | null
+          asker_id: string
+          content: string
+          created_at: string
+          id: string
+          recipient_id: string
+        }
+        Insert: {
+          answered_at?: string | null
+          asker_id: string
+          content: string
+          created_at?: string
+          id?: string
+          recipient_id: string
+        }
+        Update: {
+          answered_at?: string | null
+          asker_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "questions_asker_id_fkey"
+            columns: ["asker_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "questions_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reports: {
         Row: {
@@ -2302,6 +2458,64 @@ export type Database = {
           },
         ]
       }
+      timetable_entries: {
+        Row: {
+          color: string
+          course_name: string
+          created_at: string
+          day_of_week: number
+          end_time: string
+          id: string
+          location: string | null
+          start_time: string
+          user_id: string
+        }
+        Insert: {
+          color?: string
+          course_name: string
+          created_at?: string
+          day_of_week: number
+          end_time: string
+          id?: string
+          location?: string | null
+          start_time: string
+          user_id: string
+        }
+        Update: {
+          color?: string
+          course_name?: string
+          created_at?: string
+          day_of_week?: number
+          end_time?: string
+          id?: string
+          location?: string | null
+          start_time?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       voice_channel_sessions: {
         Row: {
           channel_id: string
@@ -2617,8 +2831,11 @@ export type Database = {
         Row: {
           conversation_id: string
           created_at: string
+          group_title: string | null
+          is_group: boolean
           last_message: string | null
           last_message_at: string | null
+          member_count: number
           other_user_avatar_url: string | null
           other_user_id: string
           other_user_is_official: boolean | null
@@ -2700,6 +2917,8 @@ export type Database = {
       }
       feed_posts: {
         Row: {
+          answer_question_id: string | null
+          answer_question_text: string | null
           audio_duration_seconds: number | null
           audio_url: string | null
           author_avatar_url: string | null
@@ -2732,6 +2951,8 @@ export type Database = {
           share_count: number
         }
         Insert: {
+          answer_question_id?: string | null
+          answer_question_text?: never
           audio_duration_seconds?: number | null
           audio_url?: string | null
           author_avatar_url?: never
@@ -2764,6 +2985,8 @@ export type Database = {
           share_count?: never
         }
         Update: {
+          answer_question_id?: string | null
+          answer_question_text?: never
           audio_duration_seconds?: number | null
           audio_url?: string | null
           author_avatar_url?: never
@@ -3096,6 +3319,39 @@ export type Database = {
         }
         Relationships: []
       }
+      notes_feed: {
+        Row: {
+          author_avatar_url: string | null
+          author_full_name: string
+          content: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications_feed: {
         Row: {
           actor_avatar_url: string | null
@@ -3319,6 +3575,27 @@ export type Database = {
         }
         Relationships: []
       }
+      questions_inbox: {
+        Row: {
+          answered_at: string | null
+          content: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          answered_at?: never
+          content?: never
+          created_at?: never
+          id?: never
+        }
+        Update: {
+          answered_at?: never
+          content?: never
+          created_at?: never
+          id?: never
+        }
+        Relationships: []
+      }
       stories_feed: {
         Row: {
           author_avatar_url: string | null
@@ -3442,6 +3719,10 @@ export type Database = {
       }
     }
     Functions: {
+      add_group_member: {
+        Args: { new_user_id: string; target_conversation_id: string }
+        Returns: undefined
+      }
       admin_add_moderator: {
         Args: { new_role?: string; target_user_id: string }
         Returns: undefined
@@ -3459,6 +3740,10 @@ export type Database = {
         Args: { new_status: string; reason?: string; target_report_id: string }
         Returns: undefined
       }
+      answer_question: {
+        Args: { answer_content: string; target_question_id: string }
+        Returns: string
+      }
       block_user: { Args: { target_user_id: string }; Returns: undefined }
       chat_media_can_view: {
         Args: { path: string; requester: string }
@@ -3468,11 +3753,16 @@ export type Database = {
         Args: { target_conversation_id: string }
         Returns: boolean
       }
+      create_group_conversation: {
+        Args: { group_name: string | null; member_ids: string[] }
+        Returns: string
+      }
       current_admin_role: { Args: never; Returns: string }
       current_user_is_banned: { Args: never; Returns: boolean }
       delete_account: { Args: never; Returns: undefined }
       delete_event: { Args: { target_event_id: string }; Returns: undefined }
       delete_post: { Args: { target_post_id: string }; Returns: undefined }
+      delete_question: { Args: { target_question_id: string }; Returns: undefined }
       delete_story: { Args: { target_story_id: string }; Returns: undefined }
       discover_communities: {
         Args: { lens: string; p_limit?: number; p_offset?: number }
@@ -3973,17 +4263,28 @@ export type Notification = Database['public']['Views']['notifications_feed']['Ro
 export type Event = Database['public']['Views']['events_feed']['Row'];
 export type EventMediaItem = Database['public']['Tables']['event_media']['Row'];
 export type Story = Database['public']['Views']['stories_feed']['Row'];
+export type Note = Database['public']['Views']['notes_feed']['Row'];
 export type KuoChannel = Database['public']['Views']['kuo_channels_with_unread']['Row'];
 export type KuoMessage = Database['public']['Views']['kuo_messages_with_reply_count']['Row'];
 export type KuoMessageRow = Database['public']['Tables']['kuo_messages']['Row'];
 export type KuoPinnedMessage = Database['public']['Views']['kuo_pinned_messages']['Row'];
 export type MutedPhrase = Database['public']['Tables']['muted_phrases']['Row'];
+export type InboxQuestion = Database['public']['Views']['questions_inbox']['Row'];
+export type GpaCourse = Database['public']['Tables']['gpa_courses']['Row'];
+export type TimetableEntry = Database['public']['Tables']['timetable_entries']['Row'];
 
 // Text + CHECK constraint columns (see 0004_categories.sql for why
 // these aren't native enums) — the generator types them as plain
 // string, these are the real domains.
 export type PostCategory = 'general' | 'lost_and_found' | 'confession' | 'hot_take' | 'anonymous_advice';
 export type LostOrFound = 'lost' | 'found';
+
+// profiles.grading_system + timetable_entries.color values (text +
+// CHECK columns — see 0099_student_tools.sql, whose comments carry the
+// gpa4 letter→point map and the rule that the color set stays in sync
+// with TIMETABLE_COLORS in src/lib/timetable.ts).
+export type GradingSystem = 'gpa4' | 'cwa';
+export type TimetableEntryColor = 'blue' | 'green' | 'purple' | 'orange' | 'pink' | 'teal' | 'gray';
 
 // notifications.type values (drives the icon map + copy switch in
 // src/app/notifications.tsx — keep in sync with 0039_notifications.sql).
