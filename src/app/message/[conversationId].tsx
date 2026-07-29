@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { ChatBackground } from '@/components/chat-background';
 import { ChatComposer } from '@/components/chat-composer';
+import { LinkifiedText } from '@/components/linkified-text';
 import { MediaViewer } from '@/components/media-viewer';
 import { OfficialBadge } from '@/components/official-badge';
 import { ThemedText } from '@/components/themed-text';
@@ -659,7 +660,10 @@ function MessageBubble({
             ]}>
             {quote}
             <ThemedText type="default" style={{ color: textColor }}>
-              {message.content}
+              <LinkifiedText
+                text={message.content ?? ''}
+                linkStyle={{ color: isMine ? theme.accentText : theme.accentStrong, fontWeight: '600' }}
+              />
             </ThemedText>
             <View style={styles.timestampRow}>
               <ThemedText type="small" style={{ color: timeColor, fontSize: 10 }}>

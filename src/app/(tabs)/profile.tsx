@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { FlatList, Pressable, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -56,6 +56,33 @@ function CommunityRow({ community, onPress }: { community: CommunityWithMembersh
         </ThemedText>
       </View>
       <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+    </Pressable>
+  );
+}
+
+// Utility entries (Q&A inbox, GPA, timetable) as Instagram-highlights-
+// style icon bubbles: compact, scannable, and future tools slot in
+// without ever re-creating the wall-of-buttons problem (reported live
+// 2026-07-29 — five stacked full-width buttons read as a settings
+// page, not a profile).
+function QuickAction({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={onPress} style={styles.quickAction} accessibilityRole="button" accessibilityLabel={label}>
+      <View style={[styles.quickActionBubble, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <Ionicons name={icon} size={22} color={theme.accent} />
+      </View>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        {label}
+      </ThemedText>
     </Pressable>
   );
 }
@@ -177,22 +204,26 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
-          <Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} />
-
-          <View style={styles.qaRow}>
-            <Button label="Q&A inbox" variant="secondary" onPress={() => router.push('/qa-inbox')} />
-            <Button
-              label="Share your Q&A link"
-              onPress={() => {
-                if (!profile) return;
-                Share.share({ message: formatQaLinkShareText(profile.id, profile.full_name) });
-              }}
-            />
+          <View style={styles.actionRow}>
+            <View style={styles.actionRowItem}>
+              <Button label="Edit profile" variant="secondary" compact onPress={() => router.push('/edit-profile')} />
+            </View>
+            <View style={styles.actionRowItem}>
+              <Button
+                label="Share Q&A link"
+                compact
+                onPress={() => {
+                  if (!profile) return;
+                  Share.share({ message: formatQaLinkShareText(profile.id, profile.full_name) });
+                }}
+              />
+            </View>
           </View>
 
-          <View style={styles.qaRow}>
-            <Button label="GPA calculator" variant="secondary" onPress={() => router.push('/gpa')} />
-            <Button label="Timetable" variant="secondary" onPress={() => router.push('/timetable')} />
+          <View style={styles.quickActionsRow}>
+            <QuickAction icon="chatbubble-ellipses-outline" label="Q&A inbox" onPress={() => router.push('/qa-inbox')} />
+            <QuickAction icon="calculator-outline" label="GPA" onPress={() => router.push('/gpa')} />
+            <QuickAction icon="calendar-outline" label="Timetable" onPress={() => router.push('/timetable')} />
           </View>
         </View>
 
@@ -371,8 +402,32 @@ const styles = StyleSheet.create({
     marginTop: Spacing.four,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  qaRow: {
+  actionRow: {
+    flexDirection: 'row',
     gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  actionRowItem: {
+    flex: 1,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    gap: Spacing.four,
+    marginTop: Spacing.three,
+    paddingHorizontal: Spacing.one,
+  },
+  quickAction: {
+    alignItems: 'center',
+    gap: 4,
+    width: 64,
+  },
+  quickActionBubble: {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabButton: {
     flex: 1,

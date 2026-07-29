@@ -10,9 +10,13 @@ interface ButtonProps {
   variant?: 'primary' | 'secondary';
   loading?: boolean;
   disabled?: boolean;
+  // Compact: smaller height/radius/label for profile-style action rows
+  // (Instagram's edit/share buttons) — the default size is intentionally
+  // loud for form submits, and reads as oversized in dense headers.
+  compact?: boolean;
 }
 
-export function Button({ label, onPress, variant = 'primary', loading, disabled }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', loading, disabled, compact }: ButtonProps) {
   const theme = useTheme();
   const isDisabled = disabled || loading;
   const scale = useSharedValue(1);
@@ -37,6 +41,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled 
         }}
         style={[
           styles.button,
+          compact && styles.buttonCompact,
           {
             backgroundColor,
             opacity: isDisabled ? 0.5 : 1,
@@ -53,7 +58,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled 
           loading duration. Keeping the label's box reserves the real
           width; the spinner just draws over it.
         */}
-        <Text style={[styles.label, { color: textColor, opacity: loading ? 0 : 1 }]}>{label}</Text>
+        <Text style={[styles.label, compact && styles.labelCompact, { color: textColor, opacity: loading ? 0 : 1 }]}>{label}</Text>
         {loading ? (
           <ActivityIndicator color={textColor} style={styles.spinner} />
         ) : null}
@@ -70,10 +75,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  buttonCompact: {
+    borderRadius: Radius.small,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
   label: {
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.2,
+  },
+  labelCompact: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   spinner: {
     ...StyleSheet.absoluteFill,
