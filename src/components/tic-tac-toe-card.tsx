@@ -62,26 +62,34 @@ export function TicTacToeCard({
       </View>
 
       <View style={styles.grid}>
-        {state.board.map((cell, index) => (
-          <Pressable
-            key={index}
-            onPress={() => handleCellPress(index)}
-            disabled={!isMyTurn || cell !== null}
-            accessibilityRole="button"
-            accessibilityLabel={cell ? `Cell ${index + 1}, ${cell}` : `Cell ${index + 1}, empty`}
-            style={[
-              styles.cell,
-              {
-                backgroundColor: theme.surfaceSelected,
-                opacity: isMyTurn && cell === null ? 1 : 0.75,
-              },
-            ]}>
-            <ThemedText
-              type="subtitle"
-              style={{ color: cell === 'X' ? theme.accent : cell === 'O' ? theme.danger : 'transparent' }}>
-              {cell ?? '·'}
-            </ThemedText>
-          </Pressable>
+        {[0, 1, 2].map((row) => (
+          <View key={row} style={styles.gridRow}>
+            {[0, 1, 2].map((col) => {
+              const index = row * 3 + col;
+              const cell = state.board[index];
+              return (
+                <Pressable
+                  key={col}
+                  onPress={() => handleCellPress(index)}
+                  disabled={!isMyTurn || cell !== null}
+                  accessibilityRole="button"
+                  accessibilityLabel={cell ? `Cell ${index + 1}, ${cell}` : `Cell ${index + 1}, empty`}
+                  style={[
+                    styles.cell,
+                    {
+                      backgroundColor: theme.surfaceSelected,
+                      opacity: isMyTurn && cell === null ? 1 : 0.75,
+                    },
+                  ]}>
+                  <ThemedText
+                    type="subtitle"
+                    style={{ color: cell === 'X' ? theme.accent : cell === 'O' ? theme.danger : 'transparent' }}>
+                    {cell ?? '·'}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
+          </View>
         ))}
       </View>
 
@@ -93,10 +101,15 @@ export function TicTacToeCard({
 }
 
 const CELL_SIZE = 56;
+const GRID_GAP = Spacing.two;
 
 const styles = StyleSheet.create({
   card: {
-    width: CELL_SIZE * 3 + Spacing.three * 2 + Spacing.two * 2,
+    // Hug the grid exactly — a fixed-width card inside a chat row was
+    // what let the old flex-wrap grid collapse into two columns
+    // (reported live 2026-07-29). Rows are explicit now, so the 3x3
+    // shape is structural, not computed.
+    alignSelf: 'flex-start',
     borderRadius: Radius.medium,
     borderWidth: StyleSheet.hairlineWidth,
     padding: Spacing.three,
@@ -108,9 +121,11 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   grid: {
+    gap: GRID_GAP,
+  },
+  gridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: GRID_GAP,
   },
   cell: {
     width: CELL_SIZE,
