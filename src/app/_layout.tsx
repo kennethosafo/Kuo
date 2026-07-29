@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { registerGlobals, setLogLevel } from '@livekit/react-native';
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -14,6 +15,7 @@ import { VoiceCallPill } from '@/components/voice-call-pill';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { ThemeModeProvider, useThemeMode } from '@/contexts/theme-context';
 import { VoiceCallProvider } from '@/contexts/voice-call-context';
+import { routeForPushData, type PushRoute } from '@/lib/push';
 import { Spacing } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -48,7 +50,55 @@ export default function RootLayout() {
 function RootNavigator() {
   const { session, profile, profileError, isLoading, refreshProfile, signOut } = useAuth();
   const { colors } = useThemeMode();
+  const router = useRouter();
   const [isRetrying, setIsRetrying] = useState(false);
+
+  const isSignedIn = !!session;
+  const hasProfile = !!profile;
+  const canRoute = isSignedIn && hasProfile;
+
+  // Push-notification tap routing. The listener is registered once;
+  // whether a tap is allowed to navigate is read through a ref so the
+  // effect doesn't re-subscribe on every auth state change. A tap that
+  // arrives before the signed-in UI exists (cold start from a push,
+  // profile still loading) is stashed and applied by the effect below
+  // once routing is actually possible — dropping it would lose the
+  // most common push-open path.
+  const canRouteRef = useRef(canRoute);
+  const pendingPushRoute = useRef<PushRoute | null>(null);
+
+  useEffect(() => {
+    canRouteRef.current = canRoute;
+  }, [canRoute]);
+
+  useEffect(() => {
+    function navigate(route: PushRoute) {
+      if (!canRouteRef.current) {
+        pendingPushRoute.current = route;
+        return;
+      }
+      router.push({ pathname: route.pathname, params: route.params } as never);
+    }
+
+    function handleResponse(response: Notifications.NotificationResponse | null) {
+      const data = response?.notification.request.content.data;
+      if (!data) return;
+      const route = routeForPushData(data);
+      if (route) navigate(route);
+    }
+
+    // Cold start: the app was launched by tapping a notification.
+    Notifications.getLastNotificationResponseAsync().then(handleResponse);
+    const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    return () => subscription.remove();
+  }, [router]);
+
+  useEffect(() => {
+    if (canRoute && pendingPushRoute.current) {
+      router.push({ pathname: pendingPushRoute.current.pathname, params: pendingPushRoute.current.params } as never);
+      pendingPushRoute.current = null;
+    }
+  }, [canRoute, router]);
 
   useEffect(() => {
     if (!isLoading) {
@@ -63,9 +113,6 @@ function RootNavigator() {
       </View>
     );
   }
-
-  const isSignedIn = !!session;
-  const hasProfile = !!profile;
 
   // A transient profile-fetch failure (network blip, RLS hiccup) must
   // never fall through to complete-profile — that screen does a plain
@@ -223,6 +270,7 @@ function RootNavigator() {
           <Stack.Screen name="blocked-accounts" />
           <Stack.Screen name="muted-phrases" />
           <Stack.Screen name="hidden-categories" />
+          <Stack.Screen name="push-preferences" />
           <Stack.Screen name="my-reports" />
             </Stack.Protected>
           </Stack>

@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { supabase } from '@/lib/supabase';
+import { registerPushToken, unregisterPushToken } from '@/lib/push';
 import type { Profile } from '@/types/database';
 
 interface AuthContextValue {
@@ -104,6 +105,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
 
+    // Push token registration rides on the session effect: it runs on
+    // cold start and on every sign-in, after the profile fetch that
+    // gates the signed-in UI. Deliberately fire-and-forget — a push
+    // failure (simulator, denied permission, missing APNs key) must
+    // never hold up or break auth. registerPushToken no-ops in all of
+    // those cases; see src/lib/push.ts.
+    registerPushToken(session);
+
     async function bump() {
       // Piggybacks this same request to also catch a ban issued
       // mid-session — without this, a banned user's local profile
@@ -140,6 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    // Delete this device's push token row first, while the session is
+    // still valid for the delete-own RLS — otherwise pushes for this
+    // account keep arriving on the device after sign-out.
+    await unregisterPushToken();
     await supabase.auth.signOut();
   }
 

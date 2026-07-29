@@ -32,6 +32,12 @@ const ROWS: { label: string; description: string; icon: keyof typeof Ionicons.gl
     href: '/hidden-categories',
   },
   {
+    label: 'Push notifications',
+    description: 'Choose which categories can send push notifications to this device',
+    icon: 'notifications-outline',
+    href: '/push-preferences',
+  },
+  {
     label: 'My reports',
     description: 'See the status of anything you’ve reported',
     icon: 'flag-outline',

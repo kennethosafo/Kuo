@@ -1836,6 +1836,7 @@ export type Database = {
           is_official: boolean
           last_active_at: string | null
           mentions_only: boolean
+          push_muted_types: string[]
           school: string
           show_year_level: boolean
           upload_token: string
@@ -1854,6 +1855,7 @@ export type Database = {
           is_official?: boolean
           last_active_at?: string | null
           mentions_only?: boolean
+          push_muted_types?: string[]
           school: string
           show_year_level?: boolean
           upload_token?: string
@@ -1872,10 +1874,38 @@ export type Database = {
           is_official?: boolean
           last_active_at?: string | null
           mentions_only?: boolean
+          push_muted_types?: string[]
           school?: string
           show_year_level?: boolean
           upload_token?: string
           year_level?: string
+        }
+        Relationships: []
+      }
+      push_tokens: {
+        Row: {
+          created_at: string
+          id: string
+          platform: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          platform: string
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          platform?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

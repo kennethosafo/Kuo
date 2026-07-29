@@ -371,6 +371,12 @@ authorization_url_path = "/oauth/consent"
 # Allow dynamic client registration
 allow_dynamic_registration = false
 
+# send-push is called by Database Webhooks authenticated with a shared
+# secret header (x-webhook-secret), not a user JWT — JWT verification
+# must be off or every webhook call is rejected before the function runs.
+[functions.send-push]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.
