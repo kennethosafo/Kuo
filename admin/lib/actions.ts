@@ -108,6 +108,22 @@ export async function removeContent(
   revalidatePath("/reports");
 }
 
+// Spotlight curation (0104) — pin/unpin a post at the top of every
+// feed, audited via moderation_actions on the database side.
+export async function setSpotlight(postId: string, makeSpotlight: boolean, reason: string | null) {
+  await verifyAdmin();
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("admin_set_spotlight", {
+    target: postId,
+    make_spotlight: makeSpotlight,
+    reason,
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/spotlight");
+}
+
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();

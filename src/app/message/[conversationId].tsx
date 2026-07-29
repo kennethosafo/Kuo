@@ -24,6 +24,7 @@ import { MediaViewer } from '@/components/media-viewer';
 import { OfficialBadge } from '@/components/official-badge';
 import { QaShareCard } from '@/components/qa-share-card';
 import { ThemedText } from '@/components/themed-text';
+import { TicTacToeCard } from '@/components/tic-tac-toe-card';
 import { showActionSheet } from '@/components/ui/action-sheet';
 import { VoiceNoteBubble } from '@/components/voice-note-bubble';
 import { CardShadow, Radius, Spacing } from '@/constants/theme';
@@ -35,11 +36,12 @@ import { useTheme } from '@/hooks/use-theme';
 import { hexToRgba } from '@/lib/color-utils';
 import { primaryCardImageUrl } from '@/lib/event-media';
 import { formatClockTime, formatEventDateTime, formatRelativeTime } from '@/lib/format-time';
+import type { TicTacToeState } from '@/lib/games';
 import { MESSAGE_REACTION_EMOJIS, type MessageReactionEmoji } from '@/lib/message-reactions';
 import { addGroupMemberRequest } from '@/lib/messages';
 import { safeBack } from '@/lib/navigation';
 import { supabase } from '@/lib/supabase';
-import type { Event, FeedPost, Message, MessageReaction } from '@/types/database';
+import type { Event, FeedPost, Game, Message, MessageReaction } from '@/types/database';
 
 // One-line stand-in for a message wherever a full bubble doesn't fit —
 // the quote block, the composer reply banner, and the long-press
@@ -51,6 +53,7 @@ function describeMessage(message: Message): string {
   if (message.shared_post_id) return 'Shared a Kasa';
   if (message.shared_event_id) return 'Shared an event';
   if (message.shared_profile_id) return 'Q&A link';
+  if (message.game_id) return 'Tic-tac-toe';
   if (message.media_path) return message.media_type === 'video' ? 'Video' : 'Photo';
   return message.content?.trim() ? message.content : 'Message';
 }
@@ -96,6 +99,8 @@ export default function MessageThreadScreen() {
     markViewed,
     reactions,
     toggleReaction,
+    gamesById,
+    startGame,
   } = useMessages(conversationId);
   // Presence/read-receipts are 1:1 concepts — the poll stays off in
   // group mode, and partnerStatus being null hides the status line and
@@ -331,6 +336,7 @@ export default function MessageThreadScreen() {
                 onDiscard={() => handleDiscard(item.id)}
                 onLongPress={() => handleMessageLongPress(item)}
                 reactions={reactions[item.id] ?? []}
+                game={item.game_id ? gamesById[item.game_id] : undefined}
                 parentMessage={parent}
                 parentSenderName={
                   isGroup && parent && parent.sender_id !== session?.user.id
@@ -349,6 +355,7 @@ export default function MessageThreadScreen() {
           onSendText={sendReplyText}
           onSendMedia={sendReplyMedia}
           onSendVoice={sendReplyVoice}
+          onStartGame={isGroup ? undefined : startGame}
           replyTo={
             replyingTo
               ? {
@@ -497,6 +504,7 @@ function MessageBubble({
   onDiscard,
   onLongPress,
   reactions,
+  game,
   parentMessage,
   parentSenderName,
   currentUserId,
@@ -514,6 +522,7 @@ function MessageBubble({
   onDiscard: () => void;
   onLongPress: () => void;
   reactions: MessageReaction[];
+  game?: Game;
   parentMessage?: Message;
   parentSenderName?: string;
   currentUserId?: string;
@@ -615,6 +624,26 @@ function MessageBubble({
           {senderNameLine}
           {quote}
           <QaShareCard profileId={message.shared_profile_id} onLongPress={onLongPress} />
+          <View style={styles.timestampRow}>
+            <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+              {formatClockTime(message.created_at)}
+            </ThemedText>
+            {isMine ? (
+              <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+            ) : null}
+          </View>
+          {reactionSummary}
+        </View>
+      ) : message.game_id && game ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
+          {quote}
+          <TicTacToeCard
+            gameId={game.id}
+            state={game.state as unknown as TicTacToeState}
+            currentUserId={currentUserId ?? ''}
+            onLongPress={onLongPress}
+          />
           <View style={styles.timestampRow}>
             <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
               {formatClockTime(message.created_at)}

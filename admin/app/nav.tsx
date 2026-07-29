@@ -17,6 +17,9 @@ export function Nav({ session }: { session: AdminSession }) {
         <Link href="/banned" className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)]">
           Banned
         </Link>
+        <Link href="/spotlight" className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)]">
+          Spotlight
+        </Link>
         {session.role === "owner" ? (
           <Link
             href="/moderators"

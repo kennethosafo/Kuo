@@ -24,6 +24,7 @@ import { QaShareCard } from '@/components/qa-share-card';
 import { ThemedText } from '@/components/themed-text';
 import { showActionSheet } from '@/components/ui/action-sheet';
 import { showPrompt } from '@/components/ui/prompt';
+import { showToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { VoiceNoteBubble } from '@/components/voice-note-bubble';
@@ -44,6 +45,7 @@ import { safeBack } from '@/lib/navigation';
 import { setKuoMentionsOnlyRequest, toggleKuoMuteRequest } from '@/lib/notifications';
 import { reportCommunity, reportKuoMessage } from '@/lib/reports';
 import { supabase } from '@/lib/supabase';
+import { startTriviaGameRequest } from '@/lib/trivia';
 import type { KuoChannel, KuoMessage, KuoMessageReaction, KuoPinnedMessage } from '@/types/database';
 
 const REPORT_REASONS = ['Spam', 'Harassment', 'Inappropriate content', 'Other'];
@@ -448,6 +450,53 @@ function KuoChannelView({
     onNotificationSettingsChanged();
   }
 
+  // Live-game discovery for NON-hosts: the start RPC drops an
+  // announcement message into the channel, but a text message can't
+  // carry the game id, so the header icon doubles as the join button —
+  // it lights up (accent) for everyone while an unfinished game exists
+  // on this channel. Re-checked on channel switch and whenever a new
+  // message lands (the announcement itself is what usually triggers
+  // it); trivia_game_state is the member-readable view, so this query
+  // is safe for non-admins.
+  const [liveTriviaGameId, setLiveTriviaGameId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('trivia_game_state')
+      .select('id')
+      .eq('channel_id', activeChannelId)
+      .in('status', ['lobby', 'active'])
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setLiveTriviaGameId(data?.id ?? null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChannelId, messages.length]);
+
+  // Owner/admin only (the start path is hidden otherwise, and the RPC
+  // re-checks the role server-side anyway) — starts a lobby and drops
+  // the host straight into the game room; everyone else gets there
+  // from the announcement message the RPC posts into the channel.
+  async function startTrivia() {
+    const { data, error: startError } = await startTriviaGameRequest(activeChannelId);
+    if (startError || !data) {
+      showToast({ message: startError?.message ?? 'Couldn’t start trivia.', tone: 'danger' });
+      return;
+    }
+    router.push({ pathname: '/trivia/[gameId]', params: { gameId: data, channelId: activeChannelId } });
+  }
+
+  function handleStartTrivia() {
+    showActionSheet({
+      title: 'Start trivia?',
+      message: 'A live 10-question game for everyone in this channel.',
+      options: [{ label: 'Start trivia', onPress: startTrivia }],
+    });
+  }
+
   function handleLongPressChannel(channel: KuoChannel) {
     if (!canManageChannels) return;
     showActionSheet({
@@ -516,6 +565,26 @@ function KuoChannelView({
           </ThemedText>
         </View>
         <View style={styles.topBarIcons}>
+          {canManageChannels || liveTriviaGameId ? (
+            <Pressable
+              onPress={() =>
+                liveTriviaGameId
+                  ? router.push({
+                      pathname: '/trivia/[gameId]',
+                      params: { gameId: liveTriviaGameId, channelId: activeChannelId },
+                    })
+                  : handleStartTrivia()
+              }
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={liveTriviaGameId ? 'Join trivia game' : 'Start trivia'}>
+              <Ionicons
+                name="game-controller-outline"
+                size={22}
+                color={liveTriviaGameId ? theme.accent : theme.text}
+              />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() =>
               router.push({ pathname: '/search-messages', params: { communityId, communityName } })

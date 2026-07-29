@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
+import { showToast } from '@/components/ui/toast';
 import { useAuth } from '@/contexts/auth-context';
 import type { ChatMediaType } from '@/lib/chat-media';
+import { startTicTacToeRequest } from '@/lib/games';
+import { captureException } from '@/lib/sentry';
 import {
   addMessageReactionRequest,
   getMessageReactionsRequest,
@@ -16,7 +19,7 @@ import {
   sendVoiceMessageRequest,
 } from '@/lib/messages';
 import { supabase } from '@/lib/supabase';
-import type { Message, MessageReaction } from '@/types/database';
+import type { Game, Message, MessageReaction } from '@/types/database';
 
 // One screenful of history per fetch — the thread opens on the latest
 // page (fetched descending, then reversed so state stays ascending for
@@ -65,6 +68,7 @@ export function useMessages(conversationId: string) {
   const instanceId = useId();
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [reactions, setReactions] = useState<MessageReactionsMap>({});
+  const [gamesById, setGamesById] = useState<Record<string, Game>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -100,6 +104,15 @@ export function useMessages(conversationId: string) {
         const { data: reactionRows } = await getMessageReactionsRequest(rows.map((m) => m.id));
         setReactions(groupReactions(reactionRows ?? []));
       }
+      // Games in this conversation are few by design (one active at a
+      // time, 0106) — fetch them all once and let realtime patch them.
+      const { data: gameRows } = await supabase
+        .from('games')
+        .select('*')
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      setGamesById(Object.fromEntries((gameRows ?? []).map((g) => [g.id, g])));
     }
     setIsLoading(false);
   }, [conversationId]);
@@ -257,6 +270,24 @@ export function useMessages(conversationId: string) {
           });
         }
       )
+      .on(
+        // Tic-tac-toe (0106): the board card renders the live game row,
+        // so both players converge on every move without message edits.
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'games', filter: `conversation_id=eq.${conversationId}` },
+        (payload) => {
+          const game = payload.new as Game;
+          setGamesById((current) => ({ ...current, [game.id]: game }));
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'games', filter: `conversation_id=eq.${conversationId}` },
+        (payload) => {
+          const game = payload.new as Game;
+          setGamesById((current) => ({ ...current, [game.id]: game }));
+        }
+      )
       .subscribe();
 
     return () => {
@@ -299,6 +330,7 @@ export function useMessages(conversationId: string) {
       shared_post_id: null,
       shared_event_id: null,
       shared_profile_id: null,
+      game_id: null,
       parent_message_id: parentMessageId ?? null,
       view_once: false,
       viewed_at: null,
@@ -397,5 +429,17 @@ export function useMessages(conversationId: string) {
     return true;
   }
 
-  return { messages, reactions, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, retryMessage, discardMessage, markViewed, toggleReaction };
+  // Starts a tic-tac-toe game (0106) — the RPC creates the game row
+  // AND its challenge message; both land here via realtime.
+  async function startGame(): Promise<boolean> {
+    const { error } = await startTicTacToeRequest(conversationId);
+    if (error) {
+      captureException(error);
+      showToast({ message: error.message, tone: 'danger' });
+      return false;
+    }
+    return true;
+  }
+
+  return { messages, reactions, gamesById, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, retryMessage, discardMessage, markViewed, toggleReaction, startGame };
 }

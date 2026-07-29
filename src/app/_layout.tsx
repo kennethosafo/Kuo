@@ -282,6 +282,7 @@ function RootNavigator() {
           <Stack.Screen name="create-community" options={{ presentation: 'modal' }} />
           <Stack.Screen name="edit-community" options={{ presentation: 'modal' }} />
           <Stack.Screen name="kuo-chat/[id]" />
+          <Stack.Screen name="trivia/[gameId]" />
           <Stack.Screen name="voice-channel/[channelId]" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="events" />
           <Stack.Screen name="events/[id]" />

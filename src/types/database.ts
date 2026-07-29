@@ -763,6 +763,36 @@ export type Database = {
           },
         ]
       }
+      games: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          created_by: string
+          game_type: string
+          id: string
+          state: Json
+          updated_at: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          created_by: string
+          game_type?: string
+          id?: string
+          state: Json
+          updated_at?: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          created_by?: string
+          game_type?: string
+          id?: string
+          state?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
       gpa_courses: {
         Row: {
           created_at: string
@@ -1280,6 +1310,7 @@ export type Database = {
           conversation_id: string
           created_at: string
           id: string
+          game_id: string | null
           media_path: string | null
           media_type: 'image' | 'video' | null
           parent_message_id: string | null
@@ -1298,6 +1329,7 @@ export type Database = {
           conversation_id: string
           created_at?: string
           id?: string
+          game_id?: string | null
           media_path?: string | null
           media_type?: string | null
           parent_message_id?: string | null
@@ -1316,6 +1348,7 @@ export type Database = {
           conversation_id?: string
           created_at?: string
           id?: string
+          game_id?: string | null
           media_path?: string | null
           media_type?: string | null
           parent_message_id?: string | null
@@ -2536,6 +2569,175 @@ export type Database = {
           },
         ]
       }
+      trivia_answers: {
+        Row: {
+          answered_at: string
+          game_id: string
+          id: string
+          is_correct: boolean
+          question_index: number
+          selected_index: number
+          user_id: string
+        }
+        Insert: {
+          answered_at?: string
+          game_id: string
+          id?: string
+          is_correct: boolean
+          question_index: number
+          selected_index: number
+          user_id: string
+        }
+        Update: {
+          answered_at?: string
+          game_id?: string
+          id?: string
+          is_correct?: boolean
+          question_index?: number
+          selected_index?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trivia_answers_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "trivia_games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_answers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_answers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_answers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trivia_games: {
+        Row: {
+          channel_id: string
+          community_id: string
+          created_at: string
+          current_question_index: number
+          host_id: string
+          id: string
+          question_ids: string[]
+          question_started_at: string | null
+          status: string
+        }
+        Insert: {
+          channel_id: string
+          community_id: string
+          created_at?: string
+          current_question_index?: number
+          host_id: string
+          id?: string
+          question_ids: string[]
+          question_started_at?: string | null
+          status?: string
+        }
+        Update: {
+          channel_id?: string
+          community_id?: string
+          created_at?: string
+          current_question_index?: number
+          host_id?: string
+          id?: string
+          question_ids?: string[]
+          question_started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trivia_games_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "kuo_channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "kuo_channels_with_unread"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities_with_membership"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "profile_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_games_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_search"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trivia_questions: {
+        Row: {
+          active: boolean
+          correct_index: number
+          id: string
+          options: Json
+          question: string
+        }
+        Insert: {
+          active?: boolean
+          correct_index: number
+          id?: string
+          options: Json
+          question: string
+        }
+        Update: {
+          active?: boolean
+          correct_index?: number
+          id?: string
+          options?: Json
+          question?: string
+        }
+        Relationships: []
+      }
       voice_channel_sessions: {
         Row: {
           channel_id: string
@@ -3738,6 +3940,24 @@ export type Database = {
           },
         ]
       }
+      trivia_game_state: {
+        Row: {
+          channel_id: string
+          community_id: string
+          created_at: string
+          current_options: string[] | null
+          current_question: string | null
+          current_question_index: number
+          host_display_name: string
+          host_id: string
+          id: string
+          member_count: number
+          question_started_at: string | null
+          scores: TriviaScoreEntry[]
+          status: 'lobby' | 'active' | 'finished'
+        }
+        Relationships: []
+      }
     }
     Functions: {
       add_group_member: {
@@ -3761,11 +3981,27 @@ export type Database = {
         Args: { new_status: string; reason?: string; target_report_id: string }
         Returns: undefined
       }
+      advance_trivia_question: {
+        Args: { target_game_id: string }
+        Returns: undefined
+      }
       answer_question: {
         Args: { answer_content: string; target_question_id: string }
         Returns: string
       }
+      answer_trivia_question: {
+        Args: { chosen: number; target_game_id: string }
+        Returns: undefined
+      }
+      begin_trivia_question: {
+        Args: { target_game_id: string }
+        Returns: undefined
+      }
       block_user: { Args: { target_user_id: string }; Returns: undefined }
+      cancel_trivia_game: {
+        Args: { target_game_id: string }
+        Returns: undefined
+      }
       chat_media_can_view: {
         Args: { path: string; requester: string }
         Returns: boolean
@@ -3905,6 +4141,8 @@ export type Database = {
         }[]
       }
       get_or_create_dm: { Args: { other_user_id: string }; Returns: string }
+      make_tic_tac_toe_move: { Args: { target_game_id: string; cell_position: number }; Returns: undefined }
+      start_tic_tac_toe: { Args: { target_conversation_id: string }; Returns: string }
       get_post_likers: {
         Args: { target_post_id: string }
         Returns: {
@@ -4007,6 +4245,10 @@ export type Database = {
         Args: { other_user_id: string }
         Returns: boolean
       }
+      is_valid_trivia_options: {
+        Args: { options: Json }
+        Returns: boolean
+      }
       join_kuo_by_invite_code: {
         Args: { target_code: string }
         Returns: string
@@ -4085,6 +4327,10 @@ export type Database = {
           target_user_id: string
         }
         Returns: undefined
+      }
+      start_trivia_game: {
+        Args: { target_channel_id: string }
+        Returns: string
       }
       story_author_id: { Args: { target_story_id: string }; Returns: string }
       story_is_reactable: {
@@ -4290,9 +4536,21 @@ export type KuoMessage = Database['public']['Views']['kuo_messages_with_reply_co
 export type KuoMessageRow = Database['public']['Tables']['kuo_messages']['Row'];
 export type KuoPinnedMessage = Database['public']['Views']['kuo_pinned_messages']['Row'];
 export type MutedPhrase = Database['public']['Tables']['muted_phrases']['Row'];
+export type Game = Database['public']['Tables']['games']['Row'];
 export type InboxQuestion = Database['public']['Views']['questions_inbox']['Row'];
 export type GpaCourse = Database['public']['Tables']['gpa_courses']['Row'];
 export type TimetableEntry = Database['public']['Tables']['timetable_entries']['Row'];
+export type TriviaGameState = Database['public']['Views']['trivia_game_state']['Row'];
+export type TriviaGame = Database['public']['Tables']['trivia_games']['Row'];
+export type TriviaAnswer = Database['public']['Tables']['trivia_answers']['Row'];
+
+// One entry of trivia_game_state.scores (jsonb built by the view,
+// ordered best-first — see migration 0105).
+export type TriviaScoreEntry = { user_id: string; full_name: string; correct: number; total: number };
+
+// trivia_games.status values (text + CHECK column — see
+// 0105_trivia.sql).
+export type TriviaGameStatus = 'lobby' | 'active' | 'finished';
 
 // Text + CHECK constraint columns (see 0004_categories.sql for why
 // these aren't native enums) — the generator types them as plain

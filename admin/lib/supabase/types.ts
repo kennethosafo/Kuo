@@ -91,6 +91,14 @@ export interface Database {
         Args: { target: string; reason?: string | null };
         Returns: void;
       };
+      admin_set_spotlight: {
+        Args: { target: string; make_spotlight: boolean; reason?: string | null };
+        Returns: void;
+      };
+      get_spotlight_posts: {
+        Args: Record<string, never>;
+        Returns: { id: string; content: string | null; author_display_name: string | null; created_at: string }[];
+      };
       admin_delete_comment: {
         Args: { target: string; reason?: string | null };
         Returns: void;

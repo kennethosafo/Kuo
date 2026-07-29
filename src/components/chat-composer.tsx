@@ -43,6 +43,9 @@ interface ChatComposerProps {
   // "Replying to …" banner plus its cancel button.
   replyTo?: ReplyPreview | null;
   onCancelReply?: () => void;
+  // Optional game-launch button (tic-tac-toe, 0106) — only the DM
+  // thread passes this; Kuo chat and threads never see the icon.
+  onStartGame?: () => void;
 }
 
 // A floating pill bar (shadow, no hairline border) rather than a flat
@@ -85,7 +88,7 @@ function SendButton({ onPress, disabled, loading }: { onPress: () => void; disab
 // send. Text and media are mutually exclusive per message, same as
 // Snapchat/WhatsApp/Instagram's camera-first chat composer, rather
 // than trying to attach a caption onto the same bubble.
-export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice, replyTo, onCancelReply }: ChatComposerProps) {
+export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice, replyTo, onCancelReply, onStartGame }: ChatComposerProps) {
   const theme = useTheme();
   const { profile } = useAuth();
   const [draft, setDraft] = useState('');
@@ -232,6 +235,16 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
         </ThemedText>
       ) : null}
       <View style={[styles.composer, { backgroundColor: theme.surface }, CardShadow]}>
+        {onStartGame ? (
+          <Pressable
+            onPress={onStartGame}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Start a tic-tac-toe game"
+            style={[styles.attachButton, { backgroundColor: theme.surfaceSelected }]}>
+            <Ionicons name="game-controller-outline" size={20} color={theme.textSecondary} />
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={openAttachSheet}
           hitSlop={8}
