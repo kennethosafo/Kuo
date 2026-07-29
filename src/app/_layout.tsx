@@ -276,6 +276,7 @@ function RootNavigator() {
           <Stack.Screen name="story-camera" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="message/[conversationId]" />
           <Stack.Screen name="share-to-dm" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="share-to-kuo" options={{ presentation: 'modal' }} />
           <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
           <Stack.Screen name="search-messages" options={{ presentation: 'modal' }} />
           <Stack.Screen name="create-community" options={{ presentation: 'modal' }} />

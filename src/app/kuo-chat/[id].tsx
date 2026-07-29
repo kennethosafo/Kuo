@@ -20,6 +20,7 @@ import { Avatar } from '@/components/avatar';
 import { ChatBackground } from '@/components/chat-background';
 import { ChatComposer } from '@/components/chat-composer';
 import { MediaViewer } from '@/components/media-viewer';
+import { QaShareCard } from '@/components/qa-share-card';
 import { ThemedText } from '@/components/themed-text';
 import { showActionSheet } from '@/components/ui/action-sheet';
 import { showPrompt } from '@/components/ui/prompt';
@@ -114,6 +115,8 @@ function MessageRow({
       durationSeconds={message.audio_duration_seconds ?? 0}
       tone={message.is_mine ? 'mine' : 'theirs'}
     />
+  ) : message.shared_profile_id ? (
+    <QaShareCard profileId={message.shared_profile_id} />
   ) : message.media_path ? (
     <Pressable
       onPress={() => onOpenMedia(message)}

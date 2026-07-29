@@ -214,7 +214,23 @@ export default function ProfileScreen() {
                 compact
                 onPress={() => {
                   if (!profile) return;
-                  Share.share({ message: formatQaLinkShareText(profile.id, profile.full_name) });
+                  showActionSheet({
+                    title: 'Share your Q&A link',
+                    options: [
+                      {
+                        label: 'Send to a Kuo DM',
+                        onPress: () => router.push({ pathname: '/share-to-dm', params: { qaUserId: profile.id } }),
+                      },
+                      {
+                        label: 'Send to a Kuo',
+                        onPress: () => router.push({ pathname: '/share-to-kuo', params: { qaUserId: profile.id } }),
+                      },
+                      {
+                        label: 'Share via…',
+                        onPress: () => Share.share({ message: formatQaLinkShareText(profile.id, profile.full_name) }),
+                      },
+                    ],
+                  });
                 }}
               />
             </View>

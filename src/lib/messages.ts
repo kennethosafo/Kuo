@@ -67,6 +67,16 @@ export function sendSharedPostRequest(conversationId: string, postId: string) {
   return supabase.from('messages').insert({ conversation_id: conversationId, content: 'Shared a Kasa', shared_post_id: postId });
 }
 
+// Q&A card share (0103) — same fallback-content contract as shared
+// posts/events: the bubble renders the live card from
+// shared_profile_id, the text carries the row if the profile is
+// deleted (on delete set null) and feeds inbox previews/push copy.
+export function sendSharedQaRequest(conversationId: string, profileId: string) {
+  return supabase
+    .from('messages')
+    .insert({ conversation_id: conversationId, content: 'Ask me anything on Kuo', shared_profile_id: profileId });
+}
+
 // Same fallback-content posture as sendSharedPostRequest above: the
 // bubble renders a live preview fetched by shared_event_id through the
 // viewer's own events_feed (see MessageBubble in

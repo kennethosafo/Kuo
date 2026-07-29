@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useConversations } from '@/hooks/use-conversations';
 import { useTheme } from '@/hooks/use-theme';
-import { sendSharedEventRequest, sendSharedPostRequest } from '@/lib/messages';
+import { sendSharedEventRequest, sendSharedPostRequest, sendSharedQaRequest } from '@/lib/messages';
 import { safeBack } from '@/lib/navigation';
 import { recordShareRequest } from '@/lib/shares';
 import { supabase } from '@/lib/supabase';
@@ -20,8 +20,9 @@ export default function ShareToDmScreen() {
   const theme = useTheme();
   const { session } = useAuth();
   // Exactly one of these is passed — post-card.tsx sends postId, the
-  // event detail screen sends eventId.
-  const { postId, eventId } = useLocalSearchParams<{ postId?: string; eventId?: string }>();
+  // event detail screen sends eventId, the profile Q&A share sends
+  // qaUserId (the Q&A owner's profile id, 0103).
+  const { postId, eventId, qaUserId } = useLocalSearchParams<{ postId?: string; eventId?: string; qaUserId?: string }>();
   const { conversations, isLoading } = useConversations();
 
   const [post, setPost] = useState<FeedPost | null>(null);
@@ -40,16 +41,18 @@ export default function ShareToDmScreen() {
         .then(({ data }) => {
           if (isMounted) setEvent(data);
         });
-    } else {
+    } else if (postId) {
       supabase
         .from('feed_posts')
         .select('*')
-        .eq('id', postId!)
+        .eq('id', postId)
         .single()
         .then(({ data }) => {
           if (isMounted) setPost(data);
         });
     }
+    // qaUserId needs no prefetch — QaShareCard fetches the profile
+    // itself at render time, here and in the bubble.
     return () => {
       isMounted = false;
     };
@@ -57,6 +60,16 @@ export default function ShareToDmScreen() {
 
   async function handleSend(conversation: ConversationPreview) {
     if (sendingTo) return;
+    if (qaUserId) {
+      setSendingTo(conversation.conversation_id);
+      const { error } = await sendSharedQaRequest(conversation.conversation_id, qaUserId);
+      setSendingTo(null);
+      if (!error) {
+        setSentTo(conversation.conversation_id);
+        setTimeout(() => safeBack('/(tabs)/messages'), 500);
+      }
+      return;
+    }
     if (eventId) {
       if (!event) return;
       setSendingTo(conversation.conversation_id);
@@ -91,7 +104,7 @@ export default function ShareToDmScreen() {
         <View style={{ width: 26 }} />
       </View>
 
-      {isLoading || (eventId ? !event : !post) ? (
+      {isLoading || (eventId ? !event : postId ? !post : false) ? (
         <ActivityIndicator color={theme.accent} style={styles.loading} />
       ) : (
         <FlatList
@@ -108,11 +121,15 @@ export default function ShareToDmScreen() {
           renderItem={({ item }) => {
             const isBusy = sendingTo === item.conversation_id;
             const isSent = sentTo === item.conversation_id;
+            // Group DMs share into the whole group (0102) — title from
+            // the preview's group fields, people icon instead of an
+            // avatar photo.
+            const label = item.is_group ? (item.group_title ?? 'Group') : item.other_user_name;
             return (
               <Pressable onPress={() => handleSend(item)} disabled={isBusy || isSent} style={styles.row}>
-                <Avatar url={item.other_user_avatar_url} label={item.other_user_name.charAt(0).toUpperCase()} size={44} />
+                <Avatar url={item.is_group ? null : item.other_user_avatar_url} label={label.charAt(0).toUpperCase()} size={44} />
                 <ThemedText type="smallBold" style={styles.rowName}>
-                  {item.other_user_name}
+                  {label}
                 </ThemedText>
                 {isBusy ? (
                   <ActivityIndicator color={theme.accent} size="small" />

@@ -298,6 +298,7 @@ export function useMessages(conversationId: string) {
       audio_duration_seconds: null,
       shared_post_id: null,
       shared_event_id: null,
+      shared_profile_id: null,
       parent_message_id: parentMessageId ?? null,
       view_once: false,
       viewed_at: null,

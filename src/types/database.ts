@@ -1023,6 +1023,7 @@ export type Database = {
           sender_avatar_url: string | null
           sender_display_name: string | null
           sender_id: string
+          shared_profile_id: string | null
           view_once: boolean
         }
         Insert: {
@@ -1042,6 +1043,7 @@ export type Database = {
           sender_avatar_url?: string | null
           sender_display_name?: string | null
           sender_id?: string
+          shared_profile_id?: string | null
           view_once?: boolean
         }
         Update: {
@@ -1061,6 +1063,7 @@ export type Database = {
           sender_avatar_url?: string | null
           sender_display_name?: string | null
           sender_id?: string
+          shared_profile_id?: string | null
           view_once?: boolean
         }
         Relationships: [
@@ -1069,6 +1072,13 @@ export type Database = {
             columns: ["channel_id"]
             isOneToOne: false
             referencedRelation: "kuo_channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kuo_messages_shared_profile_id_fkey"
+            columns: ["shared_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -1277,6 +1287,7 @@ export type Database = {
           sender_id: string
           shared_event_id: string | null
           shared_post_id: string | null
+          shared_profile_id: string | null
           view_once: boolean
           viewed_at: string | null
         }
@@ -1294,6 +1305,7 @@ export type Database = {
           sender_id?: string
           shared_event_id?: string | null
           shared_post_id?: string | null
+          shared_profile_id?: string | null
           view_once?: boolean
           viewed_at?: string | null
         }
@@ -1311,6 +1323,7 @@ export type Database = {
           sender_id?: string
           shared_event_id?: string | null
           shared_post_id?: string | null
+          shared_profile_id?: string | null
           view_once?: boolean
           viewed_at?: string | null
         }
@@ -1320,6 +1333,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_shared_profile_id_fkey"
+            columns: ["shared_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -3101,6 +3121,7 @@ export type Database = {
           sender_avatar_url: string | null
           sender_display_name: string | null
           sender_id: string
+          shared_profile_id: string | null
           view_once: boolean
           viewed_by_me: boolean
         }

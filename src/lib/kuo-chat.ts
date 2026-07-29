@@ -51,3 +51,15 @@ export function sendKuoVoiceMessageRequest(
 export function markKuoMessageViewedRequest(messageId: string) {
   return supabase.rpc('mark_kuo_message_viewed', { target_message_id: messageId });
 }
+
+// Q&A card share into a Kuo channel (0103) — the first share-to-Kuo
+// content path; same fallback-content contract as the DM side
+// (src/lib/messages.ts sendSharedQaRequest).
+export function sendKuoSharedQaRequest(communityId: string, channelId: string, profileId: string) {
+  return supabase.from('kuo_messages').insert({
+    community_id: communityId,
+    channel_id: channelId,
+    content: 'Ask me anything on Kuo',
+    shared_profile_id: profileId,
+  });
+}

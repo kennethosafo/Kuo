@@ -22,6 +22,7 @@ import { ChatComposer } from '@/components/chat-composer';
 import { LinkifiedText } from '@/components/linkified-text';
 import { MediaViewer } from '@/components/media-viewer';
 import { OfficialBadge } from '@/components/official-badge';
+import { QaShareCard } from '@/components/qa-share-card';
 import { ThemedText } from '@/components/themed-text';
 import { showActionSheet } from '@/components/ui/action-sheet';
 import { VoiceNoteBubble } from '@/components/voice-note-bubble';
@@ -49,6 +50,7 @@ function describeMessage(message: Message): string {
   if (message.audio_url) return 'Voice note';
   if (message.shared_post_id) return 'Shared a Kasa';
   if (message.shared_event_id) return 'Shared an event';
+  if (message.shared_profile_id) return 'Q&A link';
   if (message.media_path) return message.media_type === 'video' ? 'Video' : 'Photo';
   return message.content?.trim() ? message.content : 'Message';
 }
@@ -606,6 +608,21 @@ function MessageBubble({
             isRead={isRead}
             onLongPress={onLongPress}
           />
+          {reactionSummary}
+        </View>
+      ) : message.shared_profile_id ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
+          {quote}
+          <QaShareCard profileId={message.shared_profile_id} onLongPress={onLongPress} />
+          <View style={styles.timestampRow}>
+            <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+              {formatClockTime(message.created_at)}
+            </ThemedText>
+            {isMine ? (
+              <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+            ) : null}
+          </View>
           {reactionSummary}
         </View>
       ) : message.media_path ? (
