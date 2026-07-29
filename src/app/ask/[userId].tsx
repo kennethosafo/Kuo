@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -9,9 +9,12 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { showToast } from '@/components/ui/toast';
 import { Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { safeBack } from '@/lib/navigation';
 import { askQuestionRequest } from '@/lib/qa';
+import { captureException } from '@/lib/sentry';
+import { formatQaLinkShareText } from '@/lib/share-text';
 import { supabase } from '@/lib/supabase';
 import type { ProfileView } from '@/types/database';
 
@@ -21,6 +24,7 @@ import type { ProfileView } from '@/types/database';
 // profile_view — the same view user/[id].tsx uses.
 export default function AskScreen() {
   const theme = useTheme();
+  const { session } = useAuth();
   const { userId } = useLocalSearchParams<{ userId: string }>();
 
   const [recipient, setRecipient] = useState<ProfileView | null>(null);
@@ -47,13 +51,23 @@ export default function AskScreen() {
     const { error } = await askQuestionRequest(recipient.id, draft);
     setIsSending(false);
     if (error) {
-      showToast({ message: 'Couldn’t send your question, please try again.', tone: 'danger' });
+      // The server message is surfaced verbatim on purpose (beta
+      // phase): a generic toast hid a real RLS rejection once already
+      // (live 2026-07-29 — self-ask hit the no-self-questions policy
+      // and read as a random failure). Sentry gets it too.
+      captureException(error);
+      showToast({ message: error.message || 'Couldn’t send your question, please try again.', tone: 'danger' });
     } else {
       setSent(true);
     }
   }
 
   const firstName = recipient?.full_name.trim().split(/\s+/)[0] ?? '';
+  // Opening your OWN Q&A link — the database rejects self-questions
+  // (0098's insert policy), so instead of a doomed composer show the
+  // "this is yours, share it" state (the case every developer hits
+  // first when testing their own link).
+  const isSelf = !!recipient && recipient.id === session?.user.id;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -72,6 +86,20 @@ export default function AskScreen() {
           <ThemedText type="default" themeColor="textSecondary" style={{ textAlign: 'center' }}>
             This Q&amp;A link doesn’t point at anyone on Kuo.
           </ThemedText>
+        </View>
+      ) : isSelf ? (
+        <View style={styles.emptyState}>
+          <ThemedText type="subtitle" style={{ textAlign: 'center' }}>
+            This is your own Q&amp;A link
+          </ThemedText>
+          <ThemedText type="default" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            Share it with friends — their questions land in your Q&amp;A inbox. (You can’t ask yourself, that would be cheating.)
+          </ThemedText>
+          <Button
+            label="Share your Q&A link"
+            compact
+            onPress={() => Share.share({ message: formatQaLinkShareText(recipient.id, recipient.full_name) })}
+          />
         </View>
       ) : sent ? (
         <View style={styles.emptyState}>
