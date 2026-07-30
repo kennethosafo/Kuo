@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { ChatBackground } from '@/components/chat-background';
 import { ChatComposer } from '@/components/chat-composer';
+import { DocumentBubble } from '@/components/document-bubble';
 import { MediaViewer } from '@/components/media-viewer';
 import { QaShareCard } from '@/components/qa-share-card';
 import { ThemedText } from '@/components/themed-text';
@@ -118,6 +119,14 @@ function MessageRow({
     />
   ) : message.shared_profile_id ? (
     <QaShareCard profileId={message.shared_profile_id} />
+  ) : message.document_path ? (
+    <DocumentBubble
+      path={message.document_path}
+      name={message.document_name ?? 'Document'}
+      size={message.document_size}
+      isMine={message.is_mine}
+      onLongPress={() => onLongPressMessage?.(message)}
+    />
   ) : message.media_path ? (
     <Pressable
       onPress={() => onOpenMedia(message)}
@@ -365,6 +374,7 @@ function KuoChannelView({
     sendMessage,
     sendMedia,
     sendVoice,
+    sendDocument,
     markViewed,
     reactions,
     toggleReaction,
@@ -660,6 +670,7 @@ function KuoChannelView({
         onSendText={sendMessage}
         onSendMedia={sendMedia}
         onSendVoice={sendVoice}
+        onSendDocument={sendDocument}
       />
 
       {viewingMessage && viewingMessage.media_path && viewingMessage.media_type ? (

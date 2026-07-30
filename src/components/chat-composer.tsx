@@ -12,6 +12,7 @@ import { CardShadow, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { type ChatMediaType, uploadChatMedia } from '@/lib/chat-media';
+import { formatFileSize, MAX_DOCUMENT_BYTES, pickDocument, uploadDocument, type PickedDocument } from '@/lib/chat-documents';
 import { lightHaptic } from '@/lib/haptics';
 import { uploadVoiceNote } from '@/lib/voice-note';
 
@@ -46,6 +47,9 @@ interface ChatComposerProps {
   // Optional game-launch button (tic-tac-toe, 0106) — only the DM
   // thread passes this; Kuo chat and threads never see the icon.
   onStartGame?: () => void;
+  // Optional document sending (0107) — the attach sheet gains a
+  // "Document" option when present. Both chat surfaces pass it.
+  onSendDocument?: (path: string, name: string, size: number) => Promise<boolean>;
 }
 
 // A floating pill bar (shadow, no hairline border) rather than a flat
@@ -88,12 +92,13 @@ function SendButton({ onPress, disabled, loading }: { onPress: () => void; disab
 // send. Text and media are mutually exclusive per message, same as
 // Snapchat/WhatsApp/Instagram's camera-first chat composer, rather
 // than trying to attach a caption onto the same bubble.
-export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice, replyTo, onCancelReply, onStartGame }: ChatComposerProps) {
+export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, onSendVoice, replyTo, onCancelReply, onStartGame, onSendDocument }: ChatComposerProps) {
   const theme = useTheme();
   const { profile } = useAuth();
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [pendingMedia, setPendingMedia] = useState<PendingMedia | null>(null);
+  const [pendingDocument, setPendingDocument] = useState<PickedDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Quoted-reply context banner — same accent-bar snippet treatment
@@ -169,13 +174,43 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
 
   function openAttachSheet() {
     showActionSheet({
-      title: 'Send a photo or video',
-      message: 'Disappears after it’s viewed once',
+      title: 'Attach',
+      message: 'Photos and videos disappear after one view; documents stay.',
       options: [
         { label: 'Take Photo or Video', onPress: handleOpenCamera },
         { label: 'Choose from Library', onPress: handleOpenLibrary },
+        ...(onSendDocument ? [{ label: 'Send a Document', onPress: handlePickDocument }] : []),
       ],
     });
+  }
+
+  async function handlePickDocument() {
+    if (!onSendDocument) return;
+    const doc = await pickDocument();
+    if (!doc) return;
+    if (doc.size > MAX_DOCUMENT_BYTES) {
+      setError('That file is too large — 25 MB max');
+      return;
+    }
+    setError(null);
+    setPendingDocument(doc);
+  }
+
+  async function handleSendPendingDocument() {
+    if (!pendingDocument || !onSendDocument || isSending) return;
+    lightHaptic();
+    setIsSending(true);
+    setError(null);
+    try {
+      const path = await uploadDocument(folderId, pendingDocument);
+      const succeeded = await onSendDocument(path, pendingDocument.name, pendingDocument.size);
+      if (!succeeded) throw new Error('Could not send');
+      setPendingDocument(null);
+    } catch {
+      setError('Could not send, please try again');
+    } finally {
+      setIsSending(false);
+    }
   }
 
   async function handleSendPendingMedia() {
@@ -193,6 +228,34 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
     } finally {
       setIsSending(false);
     }
+  }
+
+  if (pendingDocument) {
+    return (
+      <View style={styles.wrap}>
+        {replyBanner}
+        <View style={[styles.composer, { backgroundColor: theme.surface }, CardShadow]}>
+          <View style={[styles.previewRow, { backgroundColor: theme.surfaceSelected }]}>
+            <View style={[styles.previewThumb, styles.previewVideoThumb, { backgroundColor: theme.border }]}>
+              <Ionicons name="document-outline" size={20} color={theme.textSecondary} />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.previewLabel} numberOfLines={1}>
+              {pendingDocument.name}
+              {formatFileSize(pendingDocument.size) ? ` · ${formatFileSize(pendingDocument.size)}` : ''}
+            </ThemedText>
+            <Pressable
+              onPress={() => setPendingDocument(null)}
+              disabled={isSending}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Remove attachment">
+              <Ionicons name="close-circle" size={22} color={theme.textSecondary} />
+            </Pressable>
+          </View>
+          <SendButton onPress={handleSendPendingDocument} disabled={isSending} loading={isSending} />
+        </View>
+      </View>
+    );
   }
 
   if (pendingMedia) {

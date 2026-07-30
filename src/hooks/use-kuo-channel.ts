@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/auth-context';
 import type { ChatMediaType } from '@/lib/chat-media';
 import { markKuoChannelReadRequest } from '@/lib/kuo-channels';
-import { markKuoMessageViewedRequest, sendKuoMediaMessageRequest, sendKuoMessageRequest, sendKuoVoiceMessageRequest } from '@/lib/kuo-chat';
+import { markKuoMessageViewedRequest, sendKuoDocumentMessageRequest, sendKuoMediaMessageRequest, sendKuoMessageRequest, sendKuoVoiceMessageRequest } from '@/lib/kuo-chat';
 import {
   addKuoMessageReactionRequest,
   getKuoMessageReactionsRequest,
@@ -216,6 +216,12 @@ export function useKuoChannel(communityId: string, channelId: string) {
     return !error;
   }
 
+  // Documents (0107) — persistent, never view-once, upload-first.
+  async function sendDocument(path: string, name: string, size: number): Promise<boolean> {
+    const { error } = await sendKuoDocumentMessageRequest(communityId, channelId, path, name, size);
+    return !error;
+  }
+
   async function markViewed(messageId: string): Promise<boolean> {
     const { error } = await markKuoMessageViewedRequest(messageId);
     if (error) return false;
@@ -246,5 +252,5 @@ export function useKuoChannel(communityId: string, channelId: string) {
     }
   }
 
-  return { messages, reactions, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, markViewed, toggleReaction };
+  return { messages, reactions, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, sendDocument, markViewed, toggleReaction };
 }

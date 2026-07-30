@@ -14,6 +14,7 @@ import {
 import {
   markConversationReadRequest,
   markDmMessageViewedRequest,
+  sendDocumentMessageRequest,
   sendMediaMessageRequest,
   sendMessageRequest,
   sendVoiceMessageRequest,
@@ -331,6 +332,9 @@ export function useMessages(conversationId: string) {
       shared_event_id: null,
       shared_profile_id: null,
       game_id: null,
+      document_path: null,
+      document_name: null,
+      document_size: null,
       parent_message_id: parentMessageId ?? null,
       view_once: false,
       viewed_at: null,
@@ -368,6 +372,12 @@ export function useMessages(conversationId: string) {
 
   async function sendVoice(audioUrl: string, durationSeconds: number, parentMessageId?: string): Promise<boolean> {
     const { error } = await sendVoiceMessageRequest(conversationId, audioUrl, durationSeconds, parentMessageId);
+    return !error;
+  }
+
+  // Documents (0107) — upload-first like media, never optimistic.
+  async function sendDocument(path: string, name: string, size: number): Promise<boolean> {
+    const { error } = await sendDocumentMessageRequest(conversationId, path, name, size);
     return !error;
   }
 
@@ -441,5 +451,5 @@ export function useMessages(conversationId: string) {
     return true;
   }
 
-  return { messages, reactions, gamesById, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, retryMessage, discardMessage, markViewed, toggleReaction, startGame };
+  return { messages, reactions, gamesById, isLoading, isLoadingMore, hasMore, error, loadOlder, sendMessage, sendMedia, sendVoice, sendDocument, retryMessage, discardMessage, markViewed, toggleReaction, startGame };
 }

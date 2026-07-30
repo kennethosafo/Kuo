@@ -77,6 +77,15 @@ export function sendSharedQaRequest(conversationId: string, profileId: string) {
     .insert({ conversation_id: conversationId, content: 'Ask me anything on Kuo', shared_profile_id: profileId });
 }
 
+// Document message (0107) — the filename rides as content so inbox
+// previews, quote blocks, and push copy all show it with no extra
+// work; the card itself renders from the document_* columns.
+export function sendDocumentMessageRequest(conversationId: string, path: string, name: string, size: number) {
+  return supabase
+    .from('messages')
+    .insert({ conversation_id: conversationId, content: name, document_path: path, document_name: name, document_size: size });
+}
+
 // Same fallback-content posture as sendSharedPostRequest above: the
 // bubble renders a live preview fetched by shared_event_id through the
 // viewer's own events_feed (see MessageBubble in

@@ -1045,6 +1045,9 @@ export type Database = {
           created_at: string
           id: string
           media_path: string | null
+          document_name: string | null
+          document_path: string | null
+          document_size: number | null
           media_type: 'image' | 'video' | null
           parent_message_id: string | null
           pinned_at: string | null
@@ -1065,6 +1068,9 @@ export type Database = {
           created_at?: string
           id?: string
           media_path?: string | null
+          document_name?: string | null
+          document_path?: string | null
+          document_size?: number | null
           media_type?: string | null
           parent_message_id?: string | null
           pinned_at?: string | null
@@ -1085,6 +1091,9 @@ export type Database = {
           created_at?: string
           id?: string
           media_path?: string | null
+          document_name?: string | null
+          document_path?: string | null
+          document_size?: number | null
           media_type?: string | null
           parent_message_id?: string | null
           pinned_at?: string | null
@@ -1312,6 +1321,9 @@ export type Database = {
           id: string
           game_id: string | null
           media_path: string | null
+          document_name: string | null
+          document_path: string | null
+          document_size: number | null
           media_type: 'image' | 'video' | null
           parent_message_id: string | null
           search_vector: unknown
@@ -1331,6 +1343,9 @@ export type Database = {
           id?: string
           game_id?: string | null
           media_path?: string | null
+          document_name?: string | null
+          document_path?: string | null
+          document_size?: number | null
           media_type?: string | null
           parent_message_id?: string | null
           search_vector?: unknown
@@ -1350,6 +1365,9 @@ export type Database = {
           id?: string
           game_id?: string | null
           media_path?: string | null
+          document_name?: string | null
+          document_path?: string | null
+          document_size?: number | null
           media_type?: string | null
           parent_message_id?: string | null
           search_vector?: unknown
@@ -3324,6 +3342,9 @@ export type Database = {
           sender_display_name: string | null
           sender_id: string
           shared_profile_id: string | null
+          document_name: string | null
+          document_path: string | null
+          document_size: number | null
           view_once: boolean
           viewed_by_me: boolean
         }

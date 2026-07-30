@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { ChatBackground } from '@/components/chat-background';
 import { ChatComposer } from '@/components/chat-composer';
+import { DocumentBubble } from '@/components/document-bubble';
 import { LinkifiedText } from '@/components/linkified-text';
 import { MediaViewer } from '@/components/media-viewer';
 import { OfficialBadge } from '@/components/official-badge';
@@ -54,6 +55,7 @@ function describeMessage(message: Message): string {
   if (message.shared_event_id) return 'Shared an event';
   if (message.shared_profile_id) return 'Q&A link';
   if (message.game_id) return 'Tic-tac-toe';
+  if (message.document_path) return message.document_name ?? 'Document';
   if (message.media_path) return message.media_type === 'video' ? 'Video' : 'Photo';
   return message.content?.trim() ? message.content : 'Message';
 }
@@ -101,6 +103,7 @@ export default function MessageThreadScreen() {
     toggleReaction,
     gamesById,
     startGame,
+    sendDocument,
   } = useMessages(conversationId);
   // Presence/read-receipts are 1:1 concepts — the poll stays off in
   // group mode, and partnerStatus being null hides the status line and
@@ -355,6 +358,7 @@ export default function MessageThreadScreen() {
           onSendText={sendReplyText}
           onSendMedia={sendReplyMedia}
           onSendVoice={sendReplyVoice}
+          onSendDocument={sendDocument}
           onStartGame={isGroup ? undefined : startGame}
           replyTo={
             replyingTo
@@ -642,6 +646,27 @@ function MessageBubble({
             gameId={game.id}
             state={game.state as unknown as TicTacToeState}
             currentUserId={currentUserId ?? ''}
+            onLongPress={onLongPress}
+          />
+          <View style={styles.timestampRow}>
+            <ThemedText type="small" style={{ color: theme.textSecondary, fontSize: 10 }}>
+              {formatClockTime(message.created_at)}
+            </ThemedText>
+            {isMine ? (
+              <Ionicons name={isRead ? 'checkmark-done' : 'checkmark'} size={12} color={theme.textSecondary} />
+            ) : null}
+          </View>
+          {reactionSummary}
+        </View>
+      ) : message.document_path ? (
+        <View style={{ alignItems: isMine ? 'flex-end' : 'flex-start' }}>
+          {senderNameLine}
+          {quote}
+          <DocumentBubble
+            path={message.document_path}
+            name={message.document_name ?? 'Document'}
+            size={message.document_size}
+            isMine={isMine}
             onLongPress={onLongPress}
           />
           <View style={styles.timestampRow}>

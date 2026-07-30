@@ -63,3 +63,25 @@ export function sendKuoSharedQaRequest(communityId: string, channelId: string, p
     shared_profile_id: profileId,
   });
 }
+
+// Document message into a Kuo channel (0107) — same fallback-content
+// contract as the DM side (src/lib/messages.ts
+// sendDocumentMessageRequest).
+export function sendKuoDocumentMessageRequest(
+  communityId: string,
+  channelId: string,
+  path: string,
+  name: string,
+  size: number,
+  parentMessageId?: string
+) {
+  return supabase.from('kuo_messages').insert({
+    community_id: communityId,
+    channel_id: channelId,
+    content: name,
+    document_path: path,
+    document_name: name,
+    document_size: size,
+    parent_message_id: parentMessageId ?? null,
+  });
+}
