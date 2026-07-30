@@ -316,9 +316,9 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
           onPress={openAttachSheet}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Send a photo or video"
+          accessibilityLabel="Attach a photo, video, or document"
           style={[styles.attachButton, { backgroundColor: theme.surfaceSelected }]}>
-          <Ionicons name="camera-outline" size={20} color={theme.textSecondary} />
+          <Ionicons name="add" size={24} color={theme.textSecondary} />
         </Pressable>
         <TextInput
           placeholder={placeholder}
