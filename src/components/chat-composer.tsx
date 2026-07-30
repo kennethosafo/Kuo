@@ -186,14 +186,18 @@ export function ChatComposer({ folderId, placeholder, onSendText, onSendMedia, o
 
   async function handlePickDocument() {
     if (!onSendDocument) return;
-    const doc = await pickDocument();
-    if (!doc) return;
-    if (doc.size > MAX_DOCUMENT_BYTES) {
-      setError('That file is too large — 25 MB max');
-      return;
+    try {
+      const doc = await pickDocument();
+      if (!doc) return;
+      if (doc.size > MAX_DOCUMENT_BYTES) {
+        setError('That file is too large — 25 MB max');
+        return;
+      }
+      setError(null);
+      setPendingDocument(doc);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open documents');
     }
-    setError(null);
-    setPendingDocument(doc);
   }
 
   async function handleSendPendingDocument() {
